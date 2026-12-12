@@ -222,6 +222,128 @@ pub fn future_form(key: &str) -> Option<String> {
     Some(form)
 }
 
+/// Endings of the present forms that people type without the nasal (jadaina is जाँदैन), as
+/// typed after the verb stem. Nepali chat writes छ as x here too (jadaixa is जाँदैछ).
+const PRESENT_ENDINGS: [(&str, &str); 39] = [
+    ("daina", "दैन"),
+    ("dain", "दैन"),
+    ("dainan", "दैनन्"),
+    ("dainau", "दैनौ"),
+    ("dainas", "दैनस्"),
+    ("dainathyo", "दैनथ्यो"),
+    ("dainathe", "दैनथे"),
+    ("dainathyau", "दैनथ्यौ"),
+    ("dina", "दिन"),
+    ("dinan", "दिनन्"),
+    ("dinau", "दिनौ"),
+    ("dinas", "दिनस्"),
+    ("dinathe", "दिनथे"),
+    ("dai", "दै"),
+    ("da", "दा"),
+    ("dakheri", "दाखेरि"),
+    ("daichha", "दैछ"),
+    ("daicha", "दैछ"),
+    ("daixa", "दैछ"),
+    ("daichhu", "दैछु"),
+    ("daichu", "दैछु"),
+    ("daixu", "दैछु"),
+    ("daichhan", "दैछन्"),
+    ("daichan", "दैछन्"),
+    ("daixan", "दैछन्"),
+    ("daichhau", "दैछौ"),
+    ("daichau", "दैछौ"),
+    ("daixau", "दैछौ"),
+    ("daichhas", "दैछस्"),
+    ("daichas", "दैछस्"),
+    ("daixas", "दैछस्"),
+    ("daichhe", "दैछे"),
+    ("daiche", "दैछे"),
+    ("daixe", "दैछे"),
+    ("daichhin", "दैछिन्"),
+    ("daichin", "दैछिन्"),
+    ("daixin", "दैछिन्"),
+    ("daichhaina", "दैछैन"),
+    ("daixaina", "दैछैन"),
+];
+
+/// A present or negative verb form built from the verb's dictionary form, with the nasal
+/// that is rarely typed: jadaina → जाँदैन, pathaudina → पठाउँदिन, gardaixa → गर्दैछ. Like
+/// `future_form`, it needs a verb that is common in the trusted list.
+pub fn present_form(key: &str) -> Option<String> {
+    if !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let (stem, typed, ending) = PRESENT_ENDINGS
+        .iter()
+        .filter_map(|(roman, dev)| key.strip_suffix(roman).map(|s| (s, *roman, *dev)))
+        .max_by_key(|(_, roman, _)| roman.len())?;
+    if stem.len() < 2 || !stem.contains(['a', 'e', 'i', 'o', 'u']) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    if d.english_common(key) {
+        return None;
+    }
+    // The nasal may be typed as n (khandina), and one d may stand for two (hidaina is
+    // हिँड्दैन); the second only before the long endings, where it is not another word.
+    let mut stems = vec![(stem.to_string(), false)];
+    let short = matches!(typed, "da" | "dai");
+    if let Some(open) = stem.strip_suffix('n').filter(|s| !short && s.len() >= 2 && s.ends_with(['a', 'e', 'i', 'o', 'u'])) {
+        stems.push((open.to_string(), true));
+    }
+    let one_d = typed.starts_with("dai") && !short;
+    if one_d && stem.ends_with(['a', 'e', 'i', 'o', 'u']) {
+        stems.push((format!("{stem}d"), false));
+        stems.push((format!("{stem}dh"), false));
+    }
+    let mut best: Option<(u32, String)> = None;
+    for (stem, vowel_only) in stems {
+        for stem in unique([stem.clone(), stem.replace("aa", "a")]) {
+            let infinitive = format!("{stem}nu");
+            let spellings = d.lexicon.get(&infinitive).cloned().unwrap_or_default().into_iter().chain(d.intentional(&infinitive));
+            for spelling in spellings {
+                // आउनु, जानु and गर्नु give आउँदैन, जाँदैन and गर्दैन.
+                let (verb, joint, endings): (&str, &str, &[&str]) = if let Some(v) = spelling.strip_suffix("उनु") {
+                    (v, "उँ", &VOWEL_STEM_ENDINGS)
+                } else if let Some(v) = spelling.strip_suffix("्नु") {
+                    (v, "्", &CONSONANT_STEM_ENDINGS)
+                } else if let Some(v) = spelling.strip_suffix("नु").filter(|v| v.ends_with(|c| ('\u{093e}'..='\u{094c}').contains(&c))) {
+                    (v, "ँ", &VOWEL_STEM_ENDINGS)
+                } else {
+                    continue;
+                };
+                // A consonant stem has no nasal to leave out (गर्दैन), and the rules for other
+                // words read it well. It is built only for what they miss: x as छ, -दिन (dekhdina
+                // is देख्दिन, not देख्दिना) and the dropped d or nasal of हिँड्नु and पढ्नु.
+                let missed = typed.contains('x') || typed.starts_with("di") || (one_d && verb.ends_with(['ड', 'ढ']));
+                if joint == "्" && (vowel_only || !missed) {
+                    continue;
+                }
+                let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{verb}{e}"))).collect();
+                let evidence: u32 = counts.iter().sum();
+                // जाने shows a verb जा; पाएको alone belongs to पाउनु, not to a verb पानु.
+                let own = joint != "ँ" || counts[..3].iter().any(|n| *n > 0);
+                // The verb's own nasal may be left out too: हिँड्दै is more common than हिड्दै.
+                let nasal = if joint == "्" { fallback::nasalised(key, &format!("{verb}्दै")) } else { None };
+                let verb = nasal.as_deref().and_then(|w| w.strip_suffix("्दै")).unwrap_or(verb);
+                let form = format!("{verb}{joint}{ending}");
+                // The shortest endings also end many other words (खडा, लडाई), so a form
+                // other than -उँदा and -उँदै must itself be known.
+                let safe = joint == "उँ" || !short || d.frequency(&form) >= fallback::WEIGHTS.min_count;
+                if own
+                    && safe
+                    && counts.iter().filter(|n| **n > 0).count() >= 2
+                    && evidence >= VERB_EVIDENCE
+                    && best.as_ref().is_none_or(|(n, _)| evidence > *n)
+                {
+                    best = Some((evidence, form));
+                }
+            }
+        }
+    }
+    best.map(|(_, form)| form)
+}
+
 pub fn base(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
@@ -254,9 +376,9 @@ pub fn base(input: &str) -> Vec<String> {
         let nepali_first = choices.get(at).cloned().or_else(|| Some(phonetic(&key)));
         // For a word that is not a common English word (dar, jan: names in the English
         // list), a Nepali reading that is itself a known word stays first.
-        // A future verb also stays first (paula is पाउँला, not the name Paula).
+        // A built verb form also stays first (paula is पाउँला, not the name Paula).
         let keep_nepali = !reviewed.is_empty()
-            || promoted.as_ref().is_some_and(|p| future_form(&key).is_some_and(|f| &f == p))
+            || promoted.as_ref().is_some_and(|p| future_form(&key).or_else(|| present_form(&key)).is_some_and(|f| &f == p))
             || nepali_first.as_ref().is_some_and(|n| {
                 n != loan
                     && (d.frequency(n) >= 5 * d.frequency(loan).max(fallback::WEIGHTS.min_count)
@@ -367,8 +489,23 @@ pub fn promoted(key: &str) -> Option<String> {
         }
     });
     let result = first
+        .clone()
         .and_then(|first| glide_unwritten(key, &first).or_else(|| fallback::nasalised(key, &first)).or_else(|| fallback::glide_dropped(&first)))
         .or(chosen);
+    // A present verb built with its nasal (jadaina → जाँदैन) goes before a spelling Nepali
+    // text uses less, and before the same word without the nasal.
+    let result = match present_form(key) {
+        Some(form) => {
+            let current = result.clone().or(first).unwrap_or_else(|| phonetic(key));
+            let count = d.frequency(&current);
+            let same = current.replace('ँ', "") == form.replace('ँ', "");
+            // देखिंदैन is देखिँदैन written with the dot alone, so it is kept.
+            if current != form && current.replace('ं', "ँ") == form {
+                result
+            } else if same || count < fallback::WEIGHTS.min_count || count <= d.frequency(&form) { Some(form) } else { result }
+        }
+        None => result,
+    };
     let mut cache = cache.lock().unwrap();
     if cache.len() >= 4096 {
         cache.clear();
@@ -946,7 +1083,9 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 } else {
                     0
                 },
-                n: if curated.is_some() {
+                // A built verb form (jadaina → जाँदैन) is as sure as a reviewed word, so it is
+                // written in Nepali next to an English word too (office jadaina).
+                n: if curated.is_some() || (!known && promoted.is_some() && promoted == present_form(&key)) {
                     5
                 } else if trusted_nepali || (a.len() == 1 && key.len() >= 3) {
                     4
