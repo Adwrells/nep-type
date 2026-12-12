@@ -488,7 +488,10 @@ pub fn promoted(key: &str) -> Option<String> {
             fallback::modelled(key).into_iter().next().map(|(w, _, _)| w)
         }
     });
-    let result = first.clone().and_then(|first| fallback::nasalised(key, &first).or_else(|| fallback::glide_dropped(&first))).or(chosen);
+    let result = first
+        .clone()
+        .and_then(|first| glide_unwritten(key, &first).or_else(|| fallback::nasalised(key, &first)).or_else(|| fallback::glide_dropped(&first)))
+        .or(chosen);
     // A present verb built with its nasal (jadaina → जाँदैन) goes before a spelling Nepali
     // text uses less, and before the same word without the nasal.
     let result = match present_form(key) {
@@ -509,6 +512,99 @@ pub fn promoted(key: &str) -> Option<String> {
     }
     cache.insert(key.to_string(), result.clone());
     result
+}
+/// `key` without a y typed between a vowel and i, or a w between a vowel and u
+/// (bhayisakeko → bhaisakeko, aawunu → aaunu): all of them dropped, then each one alone,
+/// for a word that has a real one too (dayitwalayi is दायित्वलाई). Empty when it has neither.
+fn without_glides(key: &str) -> Vec<String> {
+    let letters = key.as_bytes();
+    if !key.is_ascii() {
+        return vec![];
+    }
+    let glides: Vec<usize> = (1..letters.len())
+        .filter(|&i| b"aeiou".contains(&letters[i - 1]) && matches!((letters[i], letters.get(i + 1)), (b'y', Some(b'i')) | (b'w', Some(b'u'))))
+        .collect();
+    let drop = |at: &[usize]| key.char_indices().filter(|(i, _)| !at.contains(i)).map(|(_, c)| c).collect::<String>();
+    let mut keys = vec![drop(&glides)];
+    if glides.len() > 1 {
+        keys.extend(glides.iter().map(|&i| drop(&[i])));
+    }
+    keys.retain(|k| k != key);
+    keys
+}
+/// Verbs that join another verb's इ form: भइसकेको, गइरहेको, गराइदिनु, खाइहाल्यो.
+const JOINED_VERBS: [&str; 5] = ["सक", "रह", "दि", "हाल", "राख"];
+/// Whether `word` is a verb's इ form joined to one of those verbs, both known (खाइ + सकेको).
+fn joined_verb(word: &str) -> bool {
+    let d = Dictionaries::shared();
+    word.match_indices('इ').any(|(at, i)| {
+        let (stem, rest) = (&word[..at], &word[at + i.len()..]);
+        !stem.is_empty()
+            && JOINED_VERBS.iter().any(|verb| rest.starts_with(verb))
+            && d.frequency(rest) >= fallback::WEIGHTS.min_count
+            && d.frequency(&format!("{stem}इ")).max(d.frequency(&format!("{stem}ई"))) >= fallback::WEIGHTS.min_count
+    })
+}
+/// The word `key` spells when its "yi" or "wu" after a vowel is the vowel इ/ई or उ/ऊ, as "ye"
+/// is ए: bhayisakeko is भइसकेको, aawunu is आउनु. `current` is the reading that writes the
+/// glide; a word Nepali really spells with यि, यी or वु (स्थायी, दायित्व) keeps it.
+fn glide_unwritten(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let keys = without_glides(key);
+    if keys.is_empty() || english_spelling(key).is_some() || d.english_common(key) {
+        return None;
+    }
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    let literal = count(current);
+    let reading = |plain_key: &String| {
+        let options = candidates(plain_key);
+        let first = options.iter().find(|c| native(c))?.replace('\u{200d}', "");
+        if !first.contains(['इ', 'ई', 'उ', 'ऊ']) {
+            return None;
+        }
+        // The typed a may be the short one, and a final i either length: gayi is गई (went)
+        // more often than गाई (cow), and aayi is आई. A reviewed entry keeps its vowel length.
+        let reviewed = d.lexicon.contains_key(plain_key);
+        let word = options
+            .iter()
+            .filter(|o| d.frequency(o) > d.frequency(&first))
+            .filter(|o| short_before_i(&first, o) || (!reviewed && one_i(&first) == one_i(o)))
+            .max_by_key(|o| d.frequency(o))
+            .cloned()
+            .unwrap_or(first);
+        if word == current {
+            return None;
+        }
+        let accepted = if literal == 0 {
+            count(&word) >= fallback::WEIGHTS.min_count
+                || (!d.spelled(current) && (d.spelled(&word) || d.frequency(&word) > 0))
+                || joined_verb(&word)
+        } else {
+            // A literal reading Nepali text uses gives way only to a far more common whole
+            // word, and a common one only to the same letters (trayi is त्रयी, not तराई).
+            d.frequency(&word).max(if d.frequency(current) == 0 { count(&word) } else { 0 }) >= 10 * literal.max(1)
+                && (literal < fallback::WEIGHTS.min_count || inner_viramas(&word) == inner_viramas(current))
+        };
+        accepted.then_some(word)
+    };
+    let best = |keys: Vec<String>| keys.iter().filter_map(&reading).max_by_key(|w| count(w));
+    // A long aa may be typed for the short vowel (bhaayisakeko is भइसकेको too).
+    let short: Vec<String> = keys.iter().filter(|k| k.contains("aai")).map(|k| k.replace("aai", "ai")).collect();
+    best(keys).or_else(|| best(short))
+}
+/// `word` with every ई written इ, to compare spellings that differ only in its length.
+fn one_i(word: &str) -> String {
+    word.replace('ई', "इ")
+}
+/// Whether `other` is `word` with a short अ for its ा before इ or ई (गाइसकेको, गइसकेको);
+/// इ and ई count as the same letter.
+fn short_before_i(word: &str, other: &str) -> bool {
+    let other = one_i(other);
+    one_i(word).match_indices("ाइ").any(|(at, _)| {
+        let mut short = one_i(word);
+        short.replace_range(at..at + 'ा'.len_utf8(), "");
+        short == other
+    })
 }
 fn promoted_word(key: &str) -> Option<String> {
     let d = Dictionaries::shared();
@@ -740,6 +836,13 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     // final vowel typed out stays long (bhii is भी).
     if english_spelling(key) == Some(current) || (["ii", "ee", "uu", "oo"].iter().any(|v| key.ends_with(v)) && current.ends_with(['ी', 'ू'])) {
         return None;
+    }
+    // A generated ा before इ that Nepali text never uses (gaisakeko as गाइसकेको) gives way to
+    // the same word without it (गइसकेको).
+    if d.frequency(current) == 0 && !key.contains("aa") {
+        if let Some(word) = top.iter().find(|o| d.frequency(o) >= fallback::WEIGHTS.min_count && short_before_i(current, o)) {
+            return Some((*word).clone());
+        }
     }
     more_common(key, current, options).or_else(|| misplaced_nasal(key, current)).or_else(|| respelled(key, current))
 }
@@ -1448,6 +1551,41 @@ const NEPALI_ABBREVIATIONS: [(&str, &str); 9] = [
 pub fn nepali_abbreviation(roman: &str) -> Option<&'static str> {
     let key = roman.to_lowercase();
     NEPALI_ABBREVIATIONS.iter().find(|(r, _)| *r == key).map(|(_, n)| *n)
+}
+/// What a typed full stop becomes after text a keyboard has already written.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct FullStop {
+    /// The purnabiram after a Nepali word, a full stop after a Nepali short form.
+    pub mark: &'static str,
+    /// The text ends with the space a keyboard adds after a word; the mark replaces it.
+    #[serde(rename = "replacesSpace")]
+    pub replaces_space: bool,
+}
+/// Whether `text` ends in a Devanagari letter or sign. A digit does not count (३.५ is a number).
+fn ends_nepali_word(text: &str) -> bool {
+    text.chars().next_back().is_some_and(|c| matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}'))
+}
+/// What a full stop typed after `before` is written as; None when no Nepali word comes
+/// right before it, so it stays an ordinary full stop.
+pub fn full_stop(before: &str, mode: u8) -> Option<FullStop> {
+    let word = before.strip_suffix(' ').unwrap_or(before);
+    if mode == 1 || !ends_nepali_word(word) {
+        return None;
+    }
+    // The last word with the full stops inside it: वि.सं, or वि on the way to it.
+    let start = word.char_indices().rev().take_while(|(_, c)| *c == '.' || ends_nepali_word(c.encode_utf8(&mut [0; 4]))).last().map_or(word.len(), |(i, _)| i);
+    let last = word[start..].trim_start_matches('.');
+    let short = NEPALI_ABBREVIATIONS.iter().any(|(_, n)| *n == last || n.strip_prefix(last).is_some_and(|rest| rest.starts_with('.')));
+    Some(FullStop { mark: if short { "." } else { "।" }, replaces_space: word.len() < before.len() })
+}
+/// The marks to offer when `before` ends with a purnabiram or full stop right after a
+/// Nepali word: the one written, then the other. Empty anywhere else.
+pub fn full_stop_choices(before: &str, mode: u8) -> Vec<&'static str> {
+    let marks = if before.ends_with('।') { ["।", "."] } else { [".", "।"] };
+    match before.strip_suffix(marks[0]) {
+        Some(word) if mode != 1 && ends_nepali_word(word) => marks.to_vec(),
+        _ => vec![],
+    }
 }
 /// The short form `token` is written as in `text`: its full stop must follow, and what comes
 /// after must fit. nam. is नं. only before a number (nam. 5) and da. is डा. only before a
