@@ -4,7 +4,7 @@
 #include <iostream>
 
 using namespace neptype;
-struct Doc { std::u16string text; std::size_t start=0, end=0, caret=0; bool selected=false, ended=false, fail_set=false; };
+struct Doc { std::u16string text; std::size_t start=0, end=0, caret=0; bool selected=false, ended=false, fail_set=false, elsewhere=false; };
 struct Range final : ITfRange {
     Doc* d; std::size_t start,end; ULONG refs=1;
     Range(Doc* doc, std::size_t a, std::size_t b):d(doc),start(a),end(b) {}
@@ -26,6 +26,9 @@ struct Range final : ITfRange {
     }
     HRESULT Clone(ITfRange** out) override { *out=new Range(d,start,end); return S_OK; }
     HRESULT Collapse(TfEditCookie,TfAnchor a) override { if(a==TF_ANCHOR_END) start=end; else end=start; return S_OK; }
+    HRESULT ShiftStart(TfEditCookie,LONG n,LONG* moved,const void*) override { auto old=start; start=shifted(start,n); if(end<start) end=start; *moved=static_cast<LONG>(start)-static_cast<LONG>(old); return S_OK; }
+    HRESULT ShiftEnd(TfEditCookie,LONG n,LONG* moved,const void*) override { auto old=end; end=shifted(end,n); if(start>end) start=end; *moved=static_cast<LONG>(end)-static_cast<LONG>(old); return S_OK; }
+    std::size_t shifted(std::size_t at,LONG n) const { return static_cast<std::size_t>(std::clamp<LONG>(static_cast<LONG>(at)+n,0,static_cast<LONG>(d->text.size()))); }
 };
 struct CompositionMock final : ITfComposition {
     Doc* d; ULONG refs=1;
@@ -42,8 +45,8 @@ struct Manager final : ITfContextComposition {
     HRESULT QueryInterface(REFIID,void**) override { return E_NOINTERFACE; }
     ULONG AddRef() override { return ++refs; }
     ULONG Release() override { return --refs; }
-    HRESULT StartComposition(TfEditCookie,ITfRange*,void*,ITfComposition** out) override {
-        if(reject) { *out=nullptr; return S_OK; } d->start=d->caret; d->end=d->caret+(d->selected?1:0); d->ended=false; *out=new CompositionMock(d); return S_OK;
+    HRESULT StartComposition(TfEditCookie,ITfRange* over,void*,ITfComposition** out) override {
+        if(reject) { *out=nullptr; return S_OK; } auto* r=dynamic_cast<Range*>(over); d->start=r->start; d->end=r->end; if(d->elsewhere) d->start=d->end=0; d->ended=false; *out=new CompositionMock(d); return S_OK;
     }
 };
 struct Context final : ITfContext {
@@ -76,5 +79,23 @@ int main() {
     Context invalid; { OwnedRange host(&invalid); assert(!host.apply(1,{Kind::Mark,1,std::u16string(1,0xd800),false})); assert(invalid.d.text.empty()); }
     Context uncertain; uncertain.fail_selection=true; { OwnedRange host(&uncertain); assert(!host.apply(1,{Kind::Mark,1,u"ma",false}));
       assert(!host.usable()); assert(!host.apply(1,{Kind::Mark,2,u"x",false})); assert(uncertain.d.text==u"ma"); }
+    // A word already in the text is taken up whole, with the caret inside it.
+    Context word; word.d.text=u"म male गरे"; word.d.caret=4;
+    { OwnedRange host(&word); std::u16string before,after;
+      assert(host.around(1,before,after) && before==u"म ma" && after==u"le गरे");
+      assert(!host.begin(1,u"xx",u"le") && !host.begin(1,u"ma",u"lemon") && !host.active() && host.usable());
+      assert(host.begin(1,u"ma",u"le") && host.active() && host.can_edit(1));
+      assert(host.apply(1,{Kind::Mark,1,u"maile",false,2})); assert(word.d.text==u"म maile गरे" && word.d.caret==5);
+      assert(host.apply(1,{Kind::Mark,2,u"mainle",false,2})); assert(word.d.caret==6);
+      word.d.caret=8; assert(!host.can_edit(1)); word.d.caret=6; // the caret moved inside the word
+      assert(!host.apply(1,{Kind::Mark,3,u"ma",false,3})); assert(host.usable());
+      assert(host.apply(1,{Kind::Commit,4,u"मैले",false})); assert(word.d.text==u"म मैले गरे" && word.d.caret==6 && !host.active()); }
+    Context refused; refused.d.text=u"mail"; refused.d.caret=4; refused.manager.reject=true;
+    { OwnedRange host(&refused); assert(!host.begin(1,u"mail",u"") && host.usable() && !host.active());
+      refused.manager.reject=false; assert(host.apply(1,{Kind::Mark,1,u"e",false})); assert(refused.d.text==u"maile"); }
+    Context misplaced; misplaced.d.text=u"mail"; misplaced.d.caret=4; misplaced.d.elsewhere=true;
+    { OwnedRange host(&misplaced); assert(!host.begin(1,u"mail",u"") && !host.active()); assert(misplaced.d.text==u"mail"); }
+    Context range_selected; range_selected.d.text=u"mail"; range_selected.d.selected=true;
+    { OwnedRange host(&range_selected); std::u16string before,after; assert(!host.around(1,before,after) && !host.begin(1,u"",u"mail")); }
     std::cout << "PASS: owned range, caret, changed text, rejected composition and no retry\n";
 }

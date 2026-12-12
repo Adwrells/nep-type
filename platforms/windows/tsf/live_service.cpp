@@ -73,8 +73,8 @@ private:
     std::weak_ptr<State> state_;
 };
 struct State {
-    explicit State(ITfContext* c, KeyboardSession::Convert convert)
-        : context(c), host(c), adapter(next_session.fetch_add(1)), policy(adapter, std::move(convert)) {}
+    State(ITfContext* c, KeyboardSession::Convert convert, KeyboardSession::Continue continued)
+        : context(c), host(c), adapter(next_session.fetch_add(1)), policy(adapter, std::move(convert), std::move(continued)) {}
     ComPtr<ITfContext> context;
     OwnedRange host;
     CandidateAdapter adapter;
@@ -83,8 +83,10 @@ struct State {
     ComPtr<ITfSource> source;
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
+    bool text_follows = false; // more text on the line after the word being typed or joined
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
+        policy.reset(); text_follows = false;
         terminated = false;
     }
 };
@@ -258,11 +260,21 @@ public:
                 }
                 Intent intent;
                 bool forward = false;
+                const bool letter = (value.text >= u'a' && value.text <= u'z') || (value.text >= u'A' && value.text <= u'Z');
+                const auto tail = composition.tail();
+                const auto roman = composition.original();
+                std::optional<std::u16string> joined;
+                // Space is not added again when a corrected word already has text after it.
+                const auto choose = [&](std::size_t index, bool space, bool passes) {
+                    joined = state->policy.joins(index);
+                    const bool add = space && !((tail > 0 || joined) && state->text_follows);
+                    return state->policy.choose(index, add, passes);
+                };
                 if (composing && value.choice() >= 0) {
                     const auto total = state->adapter.candidates().size();
                     const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
                     if (index >= total) { consumed = true; return S_OK; }
-                    intent = state->policy.choose(index);
+                    intent = choose(index, false, false);
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
                     window_.expand(key == VK_NEXT);
@@ -274,12 +286,24 @@ public:
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && key == VK_ESCAPE) {
                     intent = state->policy.commit(false, false, true);
-                } else if (composing && !value.shortcut() && key == VK_BACK) {
+                } else if (composing && !value.shortcut() && key == VK_BACK && roman.size() > tail) {
                     intent = composition.backspace();
                 } else if (composing && !value.shortcut() && key == VK_SPACE) {
-                    intent = state->policy.commit(true);
+                    intent = choose(state->policy.selected(), true, false);
                 } else if (composing && !value.shortcut() && (key == VK_RETURN || key == VK_TAB)) {
-                    intent = state->policy.commit(false, true); forward = true;
+                    intent = choose(state->policy.selected(), false, true); forward = true;
+                } else if (value.text && tail > 0 && !letter) {
+                    // Punctuation inside a corrected word finishes it, then goes in after it.
+                    intent = choose(state->policy.selected(), false, true); forward = true;
+                } else if (letter && !composing) {
+                    const auto word = touched(*state, cookie);
+                    if (word && !word->editable) return S_OK; // the letter goes into an email, a link or code as typed
+                    if (word && !word->before.empty() && word->roman.size() < 128 && state->host.begin(cookie, word->before, word->after))
+                        intent = state->policy.correct(*word, value.text);
+                    else {
+                        if (word && word->before.empty()) state->policy.join(*word);
+                        intent = composition.character(value.text);
+                    }
                 } else if (value.text && composition.original().size() < 128) {
                     intent = composition.character(value.text);
                 } else if (composing) {
@@ -291,6 +315,12 @@ public:
                 } else return S_OK;
                 if (state->retired || !active_) return S_OK;
                 bool applied = false;
+                if (joined) {
+                    // Take the following word into the composition, then replace both.
+                    if (!state->host.finish(cookie)) { state->disabled = true; window_.hide(); consumed = true; return E_FAIL; }
+                    if (!state->host.begin(cookie, roman, *joined)) { state->reset(); window_.hide(); consumed = !forward; return S_OK; }
+                }
+                const auto chosen = intent.text;
                 try { applied = state->host.apply(cookie, intent); }
                 catch (...) {
                     consumed = state->host.mutation_attempted(); state->disabled = true;
@@ -302,6 +332,7 @@ public:
                     state->disabled = true; state->host.finish(cookie); window_.hide(); return E_FAIL;
                 }
                 consumed = !forward;
+                if (intent.kind == Kind::Commit && !joined) remember(roman, chosen);
                 if (intent.kind == Kind::Commit || state->adapter.composition().original().empty()) {
                     state->host.finish(cookie); state->reset(); window_.hide();
                 } else {
@@ -361,6 +392,8 @@ private:
         auto engine = engine_;
         auto state = std::make_shared<State>(context, [engine](const std::u16string& token, int mode) {
             return keyboard_candidates(*engine, token, mode);
+        }, [engine](const TouchedWord& word, const std::u16string& roman, int mode) {
+            return keyboard_continued(*engine, word, roman, mode);
         });
         auto* sink = new CompositionSink(state);
         *state->sink.put() = sink; state->host.set_sink(sink);
@@ -368,6 +401,25 @@ private:
             FAILED(state->source->AdviseSink(IID_ITfTextEditSink, static_cast<ITfTextEditSink*>(this), &state->edit_sink_cookie)))
             throw std::runtime_error("Context edit notification unavailable");
         states_.emplace(context, state); return state;
+    }
+    // The word at the caret, when the host shares its text. Reads only; nothing
+    // read here is stored or sent.
+    std::optional<TouchedWord> touched(State& state, TfEditCookie cookie) {
+        try {
+            std::u16string before, after;
+            state.text_follows = false;
+            if (!state.host.around(cookie, before, after)) return std::nullopt;
+            auto word = keyboard_touched(*engine_, before, after, typed_roman_);
+            if (word && after.size() > word->after.size()) {
+                const auto next = after[word->after.size()];
+                state.text_follows = next != u'\n' && next != u'\r' && next != 0x2028 && next != 0x2029;
+            }
+            return word;
+        } catch (...) { return std::nullopt; } // then the letter starts a new word
+    }
+    void remember(const std::u16string& roman, std::u16string word) {
+        if (!word.empty() && word.back() == u' ') word.pop_back();
+        if (typed_roman_.size() < 400 && word != roman) typed_roman_[word] = roman;
     }
     void cleanup(const std::shared_ptr<State>& state) {
         if (!state->host.active()) return;
@@ -405,6 +457,8 @@ private:
     std::shared_ptr<Engine> engine_;
     std::map<ITfContext*, std::shared_ptr<State>> states_;
     std::array<bool, 256> eaten_{};
+    // Roman typed for words in this app. Memory only, never stored.
+    std::map<std::u16string, std::u16string> typed_roman_;
     CandidateWindow window_;
 };
 

@@ -94,3 +94,12 @@ fn emails_links_and_code_stay_as_typed() {
         assert_eq!(touched(before, after), None);
     }
 }
+
+#[test]
+fn keyboards_with_their_own_composition_get_the_same_choices() {
+    for (word, spelled, roman, want) in [("मले", "male", "maile", "मैले"), ("कम", "kam", "kamma", "कममा"), ("mail", "mail", "maile", "मैले")] {
+        let values = Session::continued(word, spelled, roman, 0);
+        assert_eq!(values[0], want);
+        assert!(values.iter().any(|v| v == roman));
+    }
+}

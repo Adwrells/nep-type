@@ -44,6 +44,31 @@ class FoundationTests(unittest.TestCase):
             self.assertFalse(adapter.do_process_key_event(0xff08, 22, 0))
             self.assertIsNone(adapter.do_reset())
 
+    def test_word_is_taken_only_where_ibus_can_give_it_back(self):
+        class FakeEngine:
+            def __init__(self, *args, **kwargs): self.events = []; self.client_capabilities = 32
+            def delete_surrounding_text(self, offset, count): self.events.append(("delete", offset, count))
+            def update_preedit_text(self, *args): self.events.append(("plain", *args))
+        def adapter(**extra):
+            ibus = types.SimpleNamespace(Engine=FakeEngine, Text=types.SimpleNamespace(new_from_string=lambda x: x),
+                                         Capabilite=types.SimpleNamespace(SURROUNDING_TEXT=32), **extra)
+            repository = types.ModuleType("gi.repository")
+            repository.IBus, repository.GObject, repository.GLib = ibus, types.SimpleNamespace(type_register=lambda _: None), types.SimpleNamespace(idle_add=None)
+            gi = types.ModuleType("gi"); gi.repository = repository
+            with patch.dict(sys.modules, {"gi": gi, "gi.repository": repository}):
+                sys.modules.pop("neptype_ibus.engine", None)
+                from neptype_ibus.engine import NepTypeEngine
+                return NepTypeEngine()
+        old = adapter()
+        self.assertFalse(old.take_word(1, 2)); self.assertEqual(old.events, [])
+        FakeEngine.update_preedit_text_with_mode = lambda self, *args: self.events.append(("kept", *args))
+        new = adapter(PreeditFocusMode=types.SimpleNamespace(COMMIT=1))
+        self.assertTrue(new.take_word(1, 2))
+        new.preedit("maile", True, 3); new.preedit("", False); new.preedit("ma", True)
+        self.assertEqual(new.events, [("delete", -1, 3), ("kept", "maile", 3, True, 1), ("kept", "", 0, False, 1), ("plain", "ma", 2, True)])
+        new.client_capabilities = 0
+        self.assertFalse(new.take_word(1, 2))
+
     def test_mock_ibus_preedit_and_focus_commit(self):
         class FakeEngine:
             def __init__(self, *args, **kwargs): self.events = []

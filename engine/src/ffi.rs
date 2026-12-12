@@ -102,6 +102,45 @@ pub unsafe extern "C" fn neptype_engine_candidates(
     result(String::new(), text.into(), -1, 0, values)
 }
 #[no_mangle]
+pub unsafe extern "C" fn neptype_engine_touched_word(
+    before: *const c_char,
+    after: *const c_char,
+    typed: *const c_char,
+) -> *mut c_void {
+    let (Some(before), Some(after), Some(typed)) = (input(before, 4096), input(after, 4096), input(typed, 256)) else {
+        return std::ptr::null_mut();
+    };
+    let Some(word) = crate::resume::touched(before, after) else {
+        return std::ptr::null_mut();
+    };
+    let Some((roman, tail)) = crate::resume::spelling(&word.before, &word.after, typed) else {
+        return std::ptr::null_mut();
+    };
+    result(
+        format!("{}{}", word.before, word.after),
+        roman,
+        units(&word.before) as i32,
+        if word.editable { tail as i32 } else { -1 },
+        vec![],
+    )
+}
+#[no_mangle]
+pub unsafe extern "C" fn neptype_engine_continued_candidates(
+    word: *const c_char,
+    spelled: *const c_char,
+    roman: *const c_char,
+    mode: i32,
+) -> *mut c_void {
+    if !(0..=2).contains(&mode) {
+        return std::ptr::null_mut();
+    }
+    let (Some(word), Some(spelled), Some(roman)) = (input(word, 4096), input(spelled, 256), input(roman, 256)) else {
+        return std::ptr::null_mut();
+    };
+    let values = Session::continued(word, spelled, roman, mode as u8);
+    result(String::new(), roman.into(), -1, 0, values)
+}
+#[no_mangle]
 pub unsafe extern "C" fn neptype_engine_document(
     raw: *mut c_void,
     source: *const c_char,
