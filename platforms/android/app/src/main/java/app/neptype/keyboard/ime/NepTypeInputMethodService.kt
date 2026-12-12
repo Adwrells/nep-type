@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -23,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import app.neptype.keyboard.core.InputSession
+import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.TypingLanguage
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
@@ -62,6 +64,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** A finished word the caret touches, with other spellings for it. */
     private var caretWord: WordAtCaret? = null
     private var caretChoices: List<String> = emptyList()
+    /** The word being typed continues one already in the text, and more text follows it. */
+    private var textFollowsWord = false
+    /** A finished word right after the one being typed, and the two read as one word. */
+    private var joinedAfter: String? = null
+    private var joinedValue: String? = null
     private var pendingCursor = 0
     private var cursorStepping = false
     /** Roman typed for words committed this session. Memory only, never stored. */
@@ -255,7 +262,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // Editors also report our own edits, sometimes late. Only a change that moved away
         // from our word ends it; typing always continues.
         if (session.isComposing) {
-            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd &&
+            val showsWord = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd - session.tail &&
                 candidatesEnd - candidatesStart == session.roman.length
             if (compositionGeneration != inputGeneration || literalField) forgetComposition()
             else if (!showsWord && !withinOwnEditGrace) releaseComposition()
@@ -475,14 +482,33 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun refreshCandidates() {
         candidatePage = 0
         pagedChoice = null
-        if (!session.isComposing) { orderedCandidates = emptyList(); return }
+        if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
         val values = session.candidates.take(30).toMutableList()
-        val saved = savedSpellings[session.roman.lowercase()]
+        // A Nepali word taken up again keeps its own spelling first.
+        val saved = if (session.continuesNepali) null else savedSpellings[session.roman.lowercase()]
         if (saved != null && saved in session.candidates) {
             values.remove(saved)
             values.add(0, saved)
         }
+        addJoinedWord(values)
         orderedCandidates = values
+    }
+
+    /**
+     * Letters typed right before a word may be a new word or the start of that one (m before
+     * aile). The new word comes first; both read as one is the next choice.
+     */
+    private fun addJoinedWord(values: MutableList<String>) {
+        joinedValue = null
+        val after = joinedAfter ?: return
+        val whole = InputSession()
+        whole.setLanguage(session.language)
+        if (!whole.resume("", after, typedRoman[after] ?: "") || !whole.append(session.roman)) return
+        val value = whole.candidates.firstOrNull() ?: return
+        if (value in values) return
+        joinedValue = value
+        val first = values.indexOfFirst { it != session.roman }
+        values.add(if (first < 0) values.size else first + 1, value)
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
@@ -509,9 +535,12 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!session.isComposing) { replaceCaretWord(value); return }
         confirmOwnership()
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
-        if (value != session.roman) remember(session.roman, value)
-        commit(value, " ", keepContext = true)
-        automaticSpace = true
+        val after = joinedAfter
+        if (after != null && value == joinedValue) { joinWords(after, value); return }
+        if (value != session.roman && !session.continuesNepali) remember(session.roman, value)
+        val space = if (textFollowsWord) "" else " "
+        commit(value, space, keepContext = true)
+        automaticSpace = space.isNotEmpty()
         lastSpaceTap = 0
         shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
         updateKeyboard()
@@ -606,9 +635,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val word = caretWord
         if (literalField || word == null || value == word.text || WordAtCaret.find(before(48), after(48)) != word) { updateKeyboard(); return }
         val roman = caretRoman.ifEmpty { if (word.isRoman) word.text else WordAtCaret.romanize(word.text) }
+        replaceText(word.before, word.after, value, roman)
+    }
+
+    private fun replaceText(before: String, after: String, value: String, roman: String) {
         edit { connection ->
             connection.beginBatchEdit()
-            connection.deleteSurroundingText(word.before.length, word.after.length)
+            connection.deleteSurroundingText(before.length, after.length)
             connection.commitText(value, 1)
             connection.endBatchEdit()
         }
@@ -617,6 +650,50 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         automaticSpace = false
         caretWord = null
         updateKeyboard()
+    }
+
+    /** The word being typed and the one right after it become one word. */
+    private fun joinWords(after: String, value: String) {
+        val before = session.roman
+        val rest = typedRoman[after] ?: if (after.all { it.code < 128 }) after else WordAtCaret.romanize(after)
+        releaseComposition()
+        if (!before(before.length).endsWith(before) || !after(after.length).startsWith(after)) { updateKeyboard(); return }
+        replaceText(before, after, value, before + rest)
+    }
+
+    /**
+     * A letter typed against a finished word corrects that word: the whole word is composed
+     * again with the new letter at the caret, so the suggestions are for all of it. Returns
+     * false when the letter starts a new word.
+     */
+    private fun correctTouchedWord(value: String): Boolean {
+        if (literalField || session.isComposing || session.language == TypingLanguage.ENGLISH) return false
+        if (value.length != 1 || value[0].lowercaseChar() !in 'a'..'z' || hasSelection()) return false
+        val following = after()
+        val word = TouchedWord.find(before(), following) ?: return false
+        if (word.before.isEmpty()) {
+            if (word.editable) joinedAfter = word.after
+            return false
+        }
+        if (!word.editable) {
+            // Part of an email, a link or code: only the letter goes in.
+            insert(value)
+            return true
+        }
+        session.reset()
+        if (!session.resume(word.before, word.after, typedRoman[word.text] ?: "")) return false
+        session.append(value)
+        val next = following.getOrNull(word.after.length)
+        textFollowsWord = next != null && next != '\n'
+        compositionGeneration = inputGeneration
+        refreshCandidates()
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(word.before.length, word.after.length)
+            refreshMarked()
+            connection.endBatchEdit()
+        }
+        return true
     }
 
     private fun remember(roman: String, value: String) {
@@ -653,6 +730,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         edit { connection ->
             connection.setComposingText(text, 1)
             if (text.isEmpty()) connection.finishComposingText()
+            else if (session.tail > 0) {
+                // The caret stays where the letter was typed, inside the word.
+                val caret = connection.getExtractedText(ExtractedTextRequest(), 0)?.let { it.startOffset + it.selectionEnd }
+                if (caret != null) connection.setSelection(caret - session.tail, caret - session.tail)
+            }
         }
     }
 
@@ -675,6 +757,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     private fun endComposition() {
         compositionGeneration = -1
+        textFollowsWord = false
         refreshCandidates()
     }
 
@@ -697,7 +780,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!session.isComposing) return
         if (compositionGeneration != inputGeneration) { forgetComposition(); return }
         // Reads are answered after our earlier edits, so this sees the editor as it is.
-        if (!before(session.roman.length + 1).endsWith(session.roman) || hasSelection()) releaseComposition()
+        if (!before(session.roman.length + 1).endsWith(session.romanBeforeCaret) || hasSelection()) releaseComposition()
     }
 
     // MARK: - Keys
@@ -735,6 +818,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         when {
             literalField -> { forgetComposition(); insert(value) }
+            // Punctuation inside a corrected word finishes it.
+            session.tail > 0 && !value.all { it.isLetter() } -> commitAccepted(value, keepContext = false)
+            correctTouchedWord(value) -> Unit
             session.append(value) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 refreshCandidates()
@@ -765,7 +851,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             session.reset()
             lastSpaceTap = 0
         } else {
-            commitAccepted(" ", keepContext = true)
+            // After a letter changed inside a word, Space accepts the word; its space is there.
+            commitAccepted(if (session.tail > 0 && textFollowsWord) "" else " ", keepContext = true)
             lastSpaceTap = now
         }
         if (page != Page.LETTERS) page = Page.LETTERS
@@ -799,6 +886,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             refreshMarked()
             if (!session.isComposing) endComposition()
         } else {
+            releaseComposition() // the caret is at the start of a corrected word
             edit { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
         }
         updateKeyboard()
@@ -862,7 +950,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** The word typed so far, for settling taps between two letter keys. */
     override fun letterContext(): CharSequence? {
         if (shownPage != Page.LETTERS || literalField) return null
-        if (session.isComposing) return session.roman
+        if (session.isComposing) return session.romanBeforeCaret
         return before(24).takeLastWhile { it.code < 128 && it.isLetter() }
     }
 

@@ -168,6 +168,11 @@ class InputSession {
     var language = TypingLanguage.NEPALI; private set
     var candidates: List<String> = emptyList(); private set
     var markedText = ""; private set
+    /** Roman letters after the caret; zero unless a finished word was taken up again. */
+    var tail = 0; private set
+    /** True while the word continues a Nepali word that was already in the text. */
+    var continuesNepali = false; private set
+    val romanBeforeCaret get() = roman.dropLast(tail)
     val isComposing get() = roman.isNotEmpty()
 
     private fun change(action: Map<String, Any?>): Map<String, Any?> {
@@ -177,12 +182,20 @@ class InputSession {
         roman = state["roman"] as String
         context = RustEngine.strings(state["context"])
         selection = RustEngine.int(state["selection"])
+        tail = RustEngine.int(state["tail"])
+        continuesNepali = state["original"] != null
         language = TypingLanguage.ofMode(RustEngine.int(state["mode"]))
         candidates = RustEngine.strings(r["candidates"])
         markedText = r["markedText"] as String
         return RustEngine.obj(RustEngine.list(r["trace"]).first())
     }
     fun append(text: String) = change(mapOf("op" to "append", "text" to text))["accepted"] as Boolean
+    /**
+     * Continues a word already in the text, with the caret between [before] and [after].
+     * [typed] is the Roman typed for it, if known.
+     */
+    fun resume(before: String, after: String, typed: String = "") =
+        change(mapOf("op" to "resume", "before" to before, "after" to after, "typed" to typed))["accepted"] as Boolean
     fun backspace() = change(mapOf("op" to "backspace"))["accepted"] as Boolean
     fun select(value: String) = change(mapOf("op" to "select", "text" to value))["accepted"] as Boolean
     fun commit(keepContext: Boolean = false, keepLiteralState: Boolean = false) =
@@ -190,4 +203,20 @@ class InputSession {
     fun cancel() = change(mapOf("op" to "cancel"))["result"] as? String
     fun reset() { change(mapOf("op" to "reset")) }
     fun setLanguage(value: TypingLanguage) { change(mapOf("op" to "setMode", "mode" to value.mode)) }
+}
+
+/**
+ * The Roman or Nepali word the caret touches. Rust decides what belongs to it. [editable] is
+ * false inside emails, links, paths and code, where letters go in as typed.
+ */
+data class TouchedWord(val before: String, val after: String, val editable: Boolean) {
+    val text get() = before + after
+    companion object {
+        /** Null between words and in mixed-script words. */
+        fun find(before: String, after: String): TouchedWord? {
+            val r = RustEngine.query(mapOf("op" to "touchedWord", "before" to before, "after" to after)) ?: return null
+            val map = RustEngine.obj(r)
+            return TouchedWord(map["before"] as String, map["after"] as String, map["editable"] as Boolean)
+        }
+    }
 }

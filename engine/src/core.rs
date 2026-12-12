@@ -1657,8 +1657,50 @@ pub struct Session {
     pub code_before_token: bool,
     #[serde(default)]
     pub sentence_has_nepali: bool,
+    /// Roman letters after the caret, when a finished word was taken up again.
+    #[serde(default)]
+    pub tail: usize,
+    /// The Nepali word that was taken up again, and the Roman it continued from.
+    #[serde(default)]
+    pub original: Option<(String, String)>,
 }
 impl Session {
+    /// Continues a word already in the text, with the caret between `before` and `after`.
+    pub fn resume(&mut self, before: &str, after: &str, typed: &str) -> bool {
+        if self.mode == 1 || !self.roman.is_empty() {
+            return false;
+        }
+        let Some((roman, tail)) = crate::resume::spelling(before, after, typed) else {
+            return false;
+        };
+        self.reset();
+        let word = format!("{before}{after}");
+        self.original = native(&word).then(|| (word, roman.clone()));
+        self.roman = roman;
+        self.tail = tail;
+        true
+    }
+    /// Keeps the Nepali word that was there as a choice: first while its Roman is unchanged
+    /// or only a joined ending was added (घर + ma is घरमा), last when more was added.
+    fn keep_original(&self, word: &str, alternatives: &mut Vec<String>) {
+        let Some((original, roman)) = &self.original else { return };
+        let Some(added) = word.strip_prefix(roman.as_str()) else { return };
+        let ending = crate::fallback::ending(&added.to_lowercase());
+        let (value, first) = if added.is_empty() {
+            (original.clone(), true)
+        } else if let Some(ending) = ending {
+            (format!("{original}{ending}"), true)
+        } else {
+            let Some(rest) = candidates(added).into_iter().find(|v| native(v)) else { return };
+            (format!("{original}{rest}"), false)
+        };
+        if first {
+            alternatives.retain(|v| *v != value);
+            alternatives.insert(0, value);
+        } else if !alternatives.contains(&value) {
+            alternatives.push(value);
+        }
+    }
     fn parts(&self) -> Option<(String, String, String)> {
         if self.code_before_token || self.roman.contains(':') {
             return None;
@@ -1712,7 +1754,8 @@ impl Session {
         let Some(choice) = context(&preceding.join(" "), self.mode).pop() else {
             return vec![self.roman.clone()];
         };
-        let alternatives = contextual_candidates(&choice, self.mode);
+        let mut alternatives = contextual_candidates(&choice, self.mode);
+        self.keep_original(&word, &mut alternatives);
         let mut out = Vec::new();
         // A Nepali short form keeps its full stop and comes first (da. is डा.). What follows is
         // not typed yet, so nam. stays the everyday word नाम। with नं. as the next choice.
@@ -1759,7 +1802,7 @@ impl Session {
         if self.mode == 1 || text.is_empty() || !text.chars().all(|c| ('!'..='~').contains(&c)) {
             return false;
         }
-        self.roman.push_str(text);
+        self.roman.insert_str(self.roman.len() - self.tail, text);
         self.selection = 0;
         true
     }
@@ -1767,8 +1810,11 @@ impl Session {
         if self.roman.is_empty() {
             return false;
         }
-        let last = self.roman.grapheme_indices(true).next_back().unwrap().0;
-        self.roman.truncate(last);
+        let caret = self.roman.len() - self.tail;
+        let Some((last, _)) = self.roman[..caret].grapheme_indices(true).next_back() else {
+            return false;
+        };
+        self.roman.replace_range(last..caret, "");
         self.selection = 0;
         true
     }
@@ -1789,6 +1835,8 @@ impl Session {
     }
     pub fn reset(&mut self) {
         self.roman.clear();
+        self.tail = 0;
+        self.original = None;
         self.context.clear();
         self.selection = 0;
         self.code_before_token = false;
@@ -1827,6 +1875,8 @@ impl Session {
             self.sentence_has_nepali = false;
         }
         self.roman.clear();
+        self.tail = 0;
+        self.original = None;
         self.selection = 0;
         self.code_before_token = keep_literal_state && code;
         Some(result)
