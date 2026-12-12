@@ -91,6 +91,8 @@
     "full_stop_after_english" : true,
     "full_stop_after_english_space" : true,
     "full_stop_after_nepali_digit" : true,
+    "full_stop_becomes_purnabiram" : true,
+    "full_stop_choice_gone_after_space" : true,
     "gap_between_keys_types_nearest" : true,
     "gap_between_rows_types_nearest" : true,
     "held_key_survives_suggestions" : true,
@@ -151,6 +153,8 @@
     "punctuation_replaces_automatic_space" : true,
     "purnabiram_after_chosen_suggestion" : true,
     "purnabiram_after_space" : true,
+    "purnabiram_becomes_full_stop" : true,
+    "purnabiram_offers_full_stop" : true,
     "purnabiram_typed_in_word" : true,
     "quick_space_still_types" : true,
     "recents_shown" : true,
@@ -173,6 +177,9 @@
     "shift_on" : true,
     "shift_overrides_capitalization" : true,
     "shift_types_one_capital" : true,
+    "short_form_full_stop_replaces_space" : true,
+    "short_form_keeps_full_stop" : true,
+    "short_form_offers_purnabiram" : true,
     "silent_caret_move_does_not_rewrite" : true,
     "skin_tone_inserted" : true,
     "skin_tone_remembered" : true,
@@ -205,13 +212,13 @@
     "typing_continues_after_caret_move" : true,
     "url_trait_is_literal" : true
   },
-  "count" : 204,
+  "count" : 211,
   "metrics" : {
-    "emoji_open_ms" : 20.285416999999999,
+    "emoji_open_ms" : 23.802125,
     "key_ms_budget" : 8,
-    "key_ms_max" : 13.435625,
-    "key_ms_median" : 5.711417,
-    "key_ms_p95" : 11.302667
+    "key_ms_max" : 12.224708,
+    "key_ms_median" : 5.057042,
+    "key_ms_p95" : 9.684958
   },
   "note" : "UITextView-backed injected editor; not a system keyboard extension host",
   "passed" : true
