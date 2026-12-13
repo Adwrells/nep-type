@@ -200,6 +200,11 @@ struct Store final : ITextStoreACP, ITfInputScope {
     HRESULT STDMETHODCALLTYPE GetScreenExt(TsViewCookie,RECT* rect) override { *rect={0,0,800,600}; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetWnd(TsViewCookie,HWND* out) override { *out=window; return S_OK; }
     void select(LONG a, LONG b) { start=a; end=b; if(sink) sink->OnSelectionChange(); }
+    void replace(const wchar_t* value, LONG caret) {
+        const TS_TEXTCHANGE change{0,static_cast<LONG>(text.size()),static_cast<LONG>(std::wcslen(value))};
+        text=value; start=end=caret;
+        if(sink) { sink->OnTextChange(0,&change); sink->OnSelectionChange(); }
+    }
     void set_readonly(bool value) { readonly=value; if(sink) sink->OnStatusChange(TS_SD_READONLY); }
     void set_scope(InputScope value) { scope=value; if(sink) sink->OnAttrsChange(0,static_cast<LONG>(text.size()),1,&GUID_PROP_INPUTSCOPE); }
 };
@@ -312,6 +317,20 @@ static int run(int argc,wchar_t** argv) {
     store.select(static_cast<LONG>(store.text.size()),static_cast<LONG>(store.text.size()));
     CHECK(key('M')); store.select(0,0); CHECK(key('A')); CHECK(key(VK_ESCAPE));
     CHECK(store.text==L"an mm");
+    // A letter typed against a finished word corrects the whole word.
+    store.replace(L"ma mail",7); CHECK(key('E')); CHECK(store.text==L"ma maile" && store.start==8);
+    CHECK(key(VK_SPACE)); CHECK(store.text==L"ma मैले ");
+    store.replace(L"male gare",2); CHECK(key('I')); CHECK(store.text==L"maile gare" && store.start==3);
+    CHECK(key('X')); CHECK(key(VK_BACK)); CHECK(store.text==L"maile gare" && store.start==3);
+    CHECK(key(VK_SPACE)); CHECK(store.text==L"मैले gare" && store.start==4); // no second space
+    store.replace(L"मले गरे",1); CHECK(key('I')); CHECK(store.text==L"maile गरे" && store.start==3);
+    CHECK(key(VK_SPACE)); CHECK(store.text==L"मैले गरे");
+    store.replace(L"घर",2); CHECK(key('M')); CHECK(key('A')); CHECK(key(VK_SPACE)); CHECK(store.text==L"घरमा ");
+    store.replace(L"me@gmil.com",5); CHECK(!key('A')); CHECK(store.text==L"me@gmil.com"); // the app types it
+    // Right before a word a new word starts; the two read as one is the next choice.
+    store.replace(L"aile gare",0); CHECK(key('M')); CHECK(store.text==L"maile gare" && store.start==1);
+    CHECK(key(VK_DOWN)); CHECK(key(VK_SPACE)); CHECK(store.text==L"मैले gare" && store.start==4);
+    store.replace(L"an mm",1);
     CHECK(key('M')); const auto unchanged=store.text;
     CHECK(!key(VK_LEFT)); CHECK(store.text==unchanged);
     store.set_readonly(true); CHECK(!key('X')); CHECK(store.text==unchanged); store.set_readonly(false);

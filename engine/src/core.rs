@@ -48,6 +48,25 @@ pub struct Rendered {
     pub text: String,
     pub words: Vec<Word>,
 }
+/// Whether a word with a capital after a small first letter stays as typed, as names and code
+/// do (iPhone, eSewa, getData). People also type ट, ठ, ड, ढ and ण with a capital T, D or N;
+/// when the same letters in lowercase spell a known Nepali word (roTi, gaDi), it is that word.
+fn keeps_inner_capital(word: &str) -> bool {
+    let mut letters = word.chars();
+    if !letters.next().is_some_and(|c| c.is_lowercase()) || !letters.any(|c| c.is_uppercase()) {
+        return false;
+    }
+    let product = word.starts_with(['i', 'e']) && word.chars().nth(1).is_some_and(|c| c.is_uppercase());
+    if product || word.chars().any(|c| !c.is_ascii_lowercase() && !matches!(c, 'T' | 'D' | 'N')) {
+        return true;
+    }
+    let key = word.to_lowercase();
+    let d = Dictionaries::shared();
+    !d.lexicon.contains_key(&key)
+        && !candidates(&key).iter().find(|c| native(c)).is_some_and(|reading| {
+            d.frequency(reading) >= fallback::WEIGHTS.min_count && fallback::natural_reading(&key, reading)
+        })
+}
 pub fn tokens(source: &str) -> Vec<Token> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re=RE.get_or_init(||Regex::new(r#"(?s:```(?:.*?```|.*\z))|(?i:https?://[^\s]+|www\.[^\s]+|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})|(?m:`[^`\n]*(?:`|$))|(?:[A-Za-z0-9._~\-]+/)+[A-Za-z0-9._~\-]+|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+|(?:[A-Za-z_][A-Za-z0-9_]*[0-9_][A-Za-z0-9_]*|[0-9]+[A-Za-z_][A-Za-z0-9_]*)|[a-z]+[A-Z][A-Za-z]*|[A-Za-z]+(?:['’_-][A-Za-z]+)+|[A-Za-z]+"#).unwrap());
@@ -60,8 +79,7 @@ pub fn tokens(source: &str) -> Vec<Token> {
             let text = m.as_str();
             offset += units(text);
             byte = m.end();
-            let mixed = text.chars().next().is_some_and(|c| c.is_lowercase())
-                && text.chars().skip(1).any(|c| c.is_uppercase());
+            let mixed = keeps_inner_capital(text);
             Token {
                 text: text.into(),
                 start,
@@ -166,10 +184,10 @@ pub fn phonetic(input: &str) -> String {
 }
 /// Endings that show a Devanagari stem is a verb: the trusted list must hold the stem with
 /// some of them (जा: जाने, जाएको; गर: गर्ने, गरेको) before a future form is built from it.
-const VOWEL_STEM_ENDINGS: [&str; 12] = ["नु", "ने", "न", "एको", "एका", "एर", "ए", "यो", "इन्छ", "उँछ", "उँदै", "उने"];
-const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने", "्न", "ेको", "ेका", "ेर", "े", "्यो", "्छ", "्दै"];
+pub(crate) const VOWEL_STEM_ENDINGS: [&str; 12] = ["नु", "ने", "न", "एको", "एका", "एर", "ए", "यो", "इन्छ", "उँछ", "उँदै", "उने"];
+pub(crate) const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने", "्न", "ेको", "ेका", "ेर", "े", "्यो", "्छ", "्दै"];
 /// How often the verb behind a stem appears, counting its common forms.
-const VERB_EVIDENCE: u32 = 10;
+pub(crate) const VERB_EVIDENCE: u32 = 10;
 
 /// A first-person future verb typed the chat way, built from the verb's dictionary form:
 /// jaula → जाउँला, jauli → जाउँली, garula → गरुँला, and the slang jamla → जाम्ला.
@@ -997,6 +1015,7 @@ pub fn candidates(input: &str) -> Vec<String> {
             list.insert(at, better);
         }
     }
+    crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     let mut list = unique(list.iter().map(|w| eyelash(w)));
     offer_persons(&input.to_lowercase(), &mut list);
     list
@@ -1005,7 +1024,7 @@ pub fn candidates(input: &str) -> Vec<String> {
 /// reliably: अ/आ, vowel length, aspiration, ट/त and ड/द, the three sibilants, ब/व,
 /// nasal letters versus ं, ँ, ः and the virama. हल and हाल have the same shape;
 /// भएकी and भएको, नाम and नाममा do not.
-fn shape(word: &str) -> String {
+pub(crate) fn shape(word: &str) -> String {
     let mut out = String::new();
     for ch in word.chars() {
         let part = match ch {
@@ -1123,7 +1142,10 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     if let Some(noun) = current.strip_suffix('ै').filter(|_| key.ends_with("ai")).and_then(|stem| noun_in_ai(stem, d.frequency(current))) {
         return Some(noun);
     }
-    more_common(key, current, options).or_else(|| misplaced_nasal(key, current)).or_else(|| respelled(key, current))
+    more_common(key, current, options)
+        .or_else(|| misplaced_nasal(key, current))
+        .or_else(|| respelled(key, current))
+        .or_else(|| crate::verb_forms::instead_of(key, current))
 }
 /// The word in -ाइ or -ाई for a final "ai" first read as ै: kamai is कमाइ (earnings), not कमै.
 /// Nepali text splits such a word between its two spellings, so they are counted together
@@ -2272,6 +2294,16 @@ impl Session {
         self.tail = tail;
         true
     }
+    /// The choices for `roman`, typed into `word` whose Roman spelling was `spelled`.
+    /// For keyboards that keep their own composition instead of a session.
+    pub fn continued(word: &str, spelled: &str, roman: &str, mode: u8) -> Vec<String> {
+        let mut session = Self { mode, ..Self::default() };
+        if !session.append(roman) {
+            return vec![roman.into()];
+        }
+        session.original = native(word).then(|| (word.into(), spelled.into()));
+        session.candidates()
+    }
     /// Keeps the Nepali word that was there as a choice: first while its Roman is unchanged
     /// or only a joined ending was added (घर + ma is घरमा), last when more was added.
     fn keep_original(&self, word: &str, alternatives: &mut Vec<String>) {
@@ -2302,9 +2334,7 @@ impl Session {
             RE.get_or_init(|| Regex::new(r#"^([("'\[]*)([A-Za-z]+)([.,!?;:)'\]]*)$"#).unwrap());
         let c = re.captures(&self.roman)?;
         let word = &c[2];
-        if word.chars().next().is_some_and(|c| c.is_lowercase())
-            && word.chars().skip(1).any(|c| c.is_uppercase())
-        {
+        if keeps_inner_capital(word) {
             return None;
         }
         Some((c[1].into(), word.into(), c[3].into()))

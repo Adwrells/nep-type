@@ -42,6 +42,8 @@ struct ITfRange : IUnknown {
  virtual HRESULT SetText(TfEditCookie, DWORD, const WCHAR*, LONG) = 0;
  virtual HRESULT Clone(ITfRange**) = 0;
  virtual HRESULT Collapse(TfEditCookie, TfAnchor) = 0;
+ virtual HRESULT ShiftStart(TfEditCookie, LONG, LONG*, const void*) = 0;
+ virtual HRESULT ShiftEnd(TfEditCookie, LONG, LONG*, const void*) = 0;
 };
 struct ITfComposition : IUnknown { virtual HRESULT GetRange(ITfRange**) = 0; virtual HRESULT EndComposition(TfEditCookie) = 0; };
 struct ITfContextComposition : IUnknown { virtual HRESULT StartComposition(TfEditCookie, ITfRange*, void*, ITfComposition**) = 0; };

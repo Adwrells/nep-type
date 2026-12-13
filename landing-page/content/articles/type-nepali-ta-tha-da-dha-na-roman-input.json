@@ -1,0 +1,821 @@
+{
+  "slug": "type-nepali-ta-tha-da-dha-na-roman-input",
+  "topicId": "nepali-dental-retroflex",
+  "status": "published",
+  "published": "2026-12-13",
+  "primaryQuery": "how to type ट in Roman Nepali",
+  "searchIntent": "Get ट, ठ, ड, ढ or ण (and not त, थ, द, ध or न) inside a Nepali word typed in Roman letters, and repair the word when the wrong letter comes out.",
+  "originalValue": "Current-engine results (origin/main dc27464, December 12 engine changes included) for the five retroflex letters inside words: fifteen words that come out right from plain small letters, two that do not (dar gives दर for डर, aduwa gives अडुवा for अदुवा) with the suggestion pick, three pairs separated by a fuller Roman spelling (badhi/baadhi, danda/daanda, budhi/buddhi), and what a capital T, D or N does after PR 100 (read as the small letter; it does not select the retroflex). Every example was typed in the built pad in both locales with Copy and clipboard readback.",
+  "overlapReview": "type-single-nepali-letters-roman-input owns alphabet rows and letters typed alone; it lists nine whole words in one section and gives no repair when a word comes out with the wrong letter. This page is about words: none of its example words repeat that section (tarkari, topi, bato and the rest are new), it adds wrong results with repairs, spelling pairs and capitals inside words, and it links there for single letters. The aa page owns आ length and is linked for the daanda/baadhi spellings. The Romanized-layout page owns fixed key charts; no key mapping is claimed here. The typing guide explains suggestions in general and does not mention these letters.",
+  "keywordEvidence": {
+    "measured": false,
+    "researchFile": "research/2026-12-02-keywords.json",
+    "note": "The primary query is our English wording of a reader's question and is unmeasured. No Keyword Planner idea in the November 1 or December 2 report and no Search Console query row (Nov 14–Dec 11) names ट or these letters; 'नेपाली अक्षर लेख्ने तरिका' (2 impressions at 10.0) is general and only loosely related. The basis is two sourced reader reports: a Nepal App Store review titled and reading 'ट कसरी लेख्ने ?' (2026-12-08) and GitHub issue 8 by an outside user (2026-12-07) asking for correct ड/द, ण/न and श/ष. Sparse demand, labelled as such."
+  },
+  "research": [
+    {
+      "url": "https://itunes.apple.com/np/rss/customerreviews/id=6829130224/sortBy=mostRecent/json",
+      "checked": "2026-12-13",
+      "note": "Apple's public review feed for the NepType app, Nepal store: review of 2026-12-08, 2 stars, title and text 'ट कसरी लेख्ने ?'. This is the reader question behind the page. The review is about the iPhone app; the page covers the website pad and says app results may differ."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/issues/8",
+      "checked": "2026-12-13",
+      "note": "Outside user report of 2026-12-07 asking that similar letters such as ड and द, ण and न, श and ष come out right, with बुडा given as बुदा. Second reader source. ष and श are not covered here; the report's own word is not used because the engine now gives बुढा first."
+    },
+    {
+      "url": "https://github.com/anuphunt/nep-type/pull/100",
+      "checked": "2026-12-13",
+      "note": "Engine change merged 2026-12-12: a capital T, D or N inside a known Nepali word gives the same result as the lowercase spelling; other inner capitals stay as typed. Read for the rule; the results on the page were checked against the engine built from dc27464."
+    },
+    {
+      "url": "https://dsal.uchicago.edu/cgi-bin/app/schmidt_query.py?qs=%E0%A4%85%E0%A4%A6%E0%A5%81%E0%A4%B5%E0%A4%BE&searchhws=yes",
+      "checked": "2026-12-13",
+      "note": "Schmidt's A Practical Dictionary of Modern Nepali: अदुवा is a headword and अडुवा is not. The same search returned headwords for टोपी, बाटो, टुक्रा, मिठो, काठ, चिट्ठी, गाडी, घडी, पहाड, ढिलो, ढुकुर, पढ्नु, कारण, पूर्णिमा, डर, दर, बढी, बाढी, डाँडा and बुद्धि. गणित, दण्ड and बुढी returned no exact headword there; they are ordinary spellings kept on editorial judgement."
+    },
+    {
+      "url": "https://neptype.com/",
+      "checked": "2026-12-13",
+      "note": "Shared Rust/Wasm engine from origin/main dc27464 (dictionary id 77fb2c90…) verifies every displayed pair and every result quoted in prose. The live pad was driven in Chrome at 1440, 1024 and 390 px: डर is the second choice for dar, अदुवा the third for aduwa and ट the third for ta, all on the first page. Not used because they come out wrong or vary in spelling: ठण्डो/ठन्डो, अण्डा/अन्डा, झण्डा; dhoka/धोका is already on the single-letters page."
+    }
+  ],
+  "exampleContexts": [
+    "father's lost hat",
+    "car stopped on the road",
+    "basket and rope",
+    "running late",
+    "maths homework",
+    "vegetables",
+    "letter from grandmother",
+    "tasty food",
+    "fear of dogs",
+    "ginger and garlic",
+    "river flood",
+    "house on a hill",
+    "old woman and good sense",
+    "bread"
+  ],
+  "checks": [
+    {
+      "request": {
+        "op": "render",
+        "source": "buwako topi harayo.",
+        "mode": 0
+      },
+      "expectedText": "बुवाको टोपी हरायो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "gadi batoma rokyo.",
+        "mode": 0
+      },
+      "expectedText": "गाडी बाटोमा रोक्यो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "doko ra dori lyaau.",
+        "mode": 0
+      },
+      "expectedText": "डोको र डोरी ल्याउ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dherai dhilo bhayo.",
+        "mode": 0
+      },
+      "expectedText": "धेरै ढिलो भयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aaja ganit padhnu chha.",
+        "mode": 0
+      },
+      "expectedText": "आज गणित पढ्नु छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tarkari",
+        "mode": 0
+      },
+      "expectedText": "तरकारी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hajuraamako chitthi aayo.",
+        "mode": 0
+      },
+      "expectedText": "हजुरआमाको चिट्ठी आयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "khana mitho chha.",
+        "mode": 0
+      },
+      "expectedText": "खाना मिठो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "malai kukurdekhi dar lagchha.",
+        "mode": 0
+      },
+      "expectedText": "मलाई कुकुरदेखि दर लाग्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aduwa ra lasun kinnu.",
+        "mode": 0
+      },
+      "expectedText": "अडुवा र लसुन किन्नु।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kholama badhi aayo.",
+        "mode": 0
+      },
+      "expectedText": "खोलामा बढी आयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kholama baadhi aayo.",
+        "mode": 0
+      },
+      "expectedText": "खोलामा बाढी आयो।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro ghar danda ma chha.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो घर दण्ड मा छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "hamro ghar daanda ma chha.",
+        "mode": 0
+      },
+      "expectedText": "हाम्रो घर डाँडा मा छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "usko budhi ramro chha.",
+        "mode": 0
+      },
+      "expectedText": "उसको बुढी राम्रो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "usko buddhi ramro chha.",
+        "mode": 0
+      },
+      "expectedText": "उसको बुद्धि राम्रो छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "roTi",
+        "mode": 0
+      },
+      "expectedText": "रोटी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "roti",
+        "mode": 0
+      },
+      "expectedText": "रोटी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baTo",
+        "mode": 0
+      },
+      "expectedText": "बाटो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "Dar lagchha.",
+        "mode": 0
+      },
+      "expectedText": "दर लाग्छ।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "thuLo",
+        "mode": 0
+      },
+      "expectedText": "thuLo"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "topi",
+        "mode": 0
+      },
+      "expectedText": "टोपी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bato",
+        "mode": 0
+      },
+      "expectedText": "बाटो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "tukra",
+        "mode": 0
+      },
+      "expectedText": "टुक्रा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mitho",
+        "mode": 0
+      },
+      "expectedText": "मिठो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kaath",
+        "mode": 0
+      },
+      "expectedText": "काठ"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "chitthi",
+        "mode": 0
+      },
+      "expectedText": "चिट्ठी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "gadi",
+        "mode": 0
+      },
+      "expectedText": "गाडी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ghadi",
+        "mode": 0
+      },
+      "expectedText": "घडी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "pahad",
+        "mode": 0
+      },
+      "expectedText": "पहाड"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhilo",
+        "mode": 0
+      },
+      "expectedText": "ढिलो"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dhukur",
+        "mode": 0
+      },
+      "expectedText": "ढुकुर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "padhnu",
+        "mode": 0
+      },
+      "expectedText": "पढ्नु"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ganit",
+        "mode": 0
+      },
+      "expectedText": "गणित"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "kaaran",
+        "mode": 0
+      },
+      "expectedText": "कारण"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "purnima",
+        "mode": 0
+      },
+      "expectedText": "पूर्णिमा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "dar",
+        "mode": 0
+      },
+      "expectedText": "दर"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "aduwa",
+        "mode": 0
+      },
+      "expectedText": "अडुवा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "badhi",
+        "mode": 0
+      },
+      "expectedText": "बढी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "baadhi",
+        "mode": 0
+      },
+      "expectedText": "बाढी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "danda",
+        "mode": 0
+      },
+      "expectedText": "दण्ड"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "daanda",
+        "mode": 0
+      },
+      "expectedText": "डाँडा"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "budhi",
+        "mode": 0
+      },
+      "expectedText": "बुढी"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "buddhi",
+        "mode": 0
+      },
+      "expectedText": "बुद्धि"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "Ta",
+        "mode": 0
+      },
+      "expectedText": "त"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "ta",
+        "mode": 0
+      },
+      "expectedText": "त"
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "dar"
+      },
+      "includes": [
+        "डर"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "aduwa"
+      },
+      "includes": [
+        "अदुवा"
+      ]
+    },
+    {
+      "request": {
+        "op": "candidates",
+        "source": "ta"
+      },
+      "includes": [
+        "ट"
+      ]
+    }
+  ],
+  "en": {
+    "title": "How to type ट, ठ, ड, ढ and ण in Roman Nepali | NepType",
+    "heading": "How to type ट, ठ, ड, ढ and ण in Roman Nepali words",
+    "description": "Type the whole word with a plain t, th, d, dh or n: topi gives टोपी and gadi gives गाडी. See which words come out with the wrong letter, such as दर for डर, and how to fix them.",
+    "sections": [
+      [
+        "Type the whole word with a plain t or d",
+        "NepType has no separate key for ट. Type the whole Nepali word with a plain t and the pad picks ट or त from the word. topi gives टोपी and tarkari gives तरकारी. The other pairs work the same way: th for ठ or थ, d for ड or द, dh for ढ or ध, and n for ण or न. If you need ट by itself, type ta and choose ट from the suggestions.",
+        {
+          "examples": [
+            [
+              "buwako topi harayo.",
+              "बुवाको टोपी हरायो।"
+            ],
+            [
+              "gadi batoma rokyo.",
+              "गाडी बाटोमा रोक्यो।"
+            ],
+            [
+              "doko ra dori lyaau.",
+              "डोको र डोरी ल्याउ।"
+            ],
+            [
+              "dherai dhilo bhayo.",
+              "धेरै ढिलो भयो।"
+            ],
+            [
+              "aaja ganit padhnu chha.",
+              "आज गणित पढ्नु छ।"
+            ],
+            [
+              "tarkari",
+              "तरकारी"
+            ]
+          ],
+          "links": [
+            [
+              "Open the typing pad",
+              "/#try"
+            ],
+            [
+              "Type क, ख, ट and other letters one at a time",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Words with ट, ठ, ड, ढ and ण to try",
+        "Type these in small letters. Each one came out with the right letter on the first try in our check.",
+        {
+          "steps": [
+            "ट: topi gives टोपी (hat), bato gives बाटो (road), tukra gives टुक्रा (piece)",
+            "ठ: mitho gives मिठो (tasty), kaath gives काठ (wood), chitthi gives चिट्ठी (letter)",
+            "ड: gadi gives गाडी (vehicle), ghadi gives घडी (clock), pahad gives पहाड (hill)",
+            "ढ: dhilo gives ढिलो (late), dhukur gives ढुकुर (dove), padhnu gives पढ्नु (to read)",
+            "ण: ganit gives गणित (mathematics), kaaran gives कारण (reason), purnima gives पूर्णिमा (full moon)"
+          ],
+          "examples": [
+            [
+              "hajuraamako chitthi aayo.",
+              "हजुरआमाको चिट्ठी आयो।"
+            ],
+            [
+              "khana mitho chha.",
+              "खाना मिठो छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "Choose डर and अदुवा from the suggestions",
+        "Some words come out with the wrong letter. dar gave दर (rate) when we meant डर (fear), so malai kukurdekhi dar lagchha. (I am afraid of dogs) came out as मलाई कुकुरदेखि दर लाग्छ।. aduwa gave अडुवा, but ginger is अदुवा. Click the word in either box and choose डर or अदुवा from the suggestions. Both were on the first page of suggestions. The choice applies to that one place, so check the word again if you use it twice.",
+        {
+          "examples": [
+            [
+              "malai kukurdekhi dar lagchha.",
+              "मलाई कुकुरदेखि दर लाग्छ।"
+            ],
+            [
+              "aduwa ra lasun kinnu.",
+              "अडुवा र लसुन किन्नु।"
+            ]
+          ],
+          "links": [
+            [
+              "How to choose a suggestion",
+              "/typing-guide/"
+            ],
+            [
+              "अदुवा in Schmidt's Nepali dictionary",
+              "https://dsal.uchicago.edu/cgi-bin/app/schmidt_query.py?qs=%E0%A4%85%E0%A4%A6%E0%A5%81%E0%A4%B5%E0%A4%BE&searchhws=yes"
+            ]
+          ]
+        }
+      ],
+      [
+        "When an extra a or d picks the right word",
+        "Some pairs are easier to separate in the Roman spelling. badhi gives बढी (more) and baadhi gives बाढी (flood). danda gives दण्ड (punishment) and daanda gives डाँडा (hill). budhi gives बुढी (old woman) and buddhi gives बुद्धि (intelligence). If the fuller spelling still gives the wrong word, use the suggestions.",
+        {
+          "examples": [
+            [
+              "kholama badhi aayo.",
+              "खोलामा बढी आयो।"
+            ],
+            [
+              "kholama baadhi aayo.",
+              "खोलामा बाढी आयो।"
+            ],
+            [
+              "hamro ghar danda ma chha.",
+              "हाम्रो घर दण्ड मा छ।"
+            ],
+            [
+              "hamro ghar daanda ma chha.",
+              "हाम्रो घर डाँडा मा छ।"
+            ],
+            [
+              "usko budhi ramro chha.",
+              "उसको बुढी राम्रो छ।"
+            ],
+            [
+              "usko buddhi ramro chha.",
+              "उसको बुद्धि राम्रो छ।"
+            ]
+          ],
+          "links": [
+            [
+              "When to type aa for आ",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Capital T, D and N do not change the letter",
+        "If you are used to typing a capital T for ट, you can leave it out here. In a Nepali word the pad knows, a capital T, D or N is read as the small letter: roTi gives रोटी and baTo gives बाटो, the same as roti and bato. The capital does not choose the letter for you. Dar lagchha. still gives दर लाग्छ।, and Ta gives त. Other capitals inside a word can keep it in Roman letters, as thuLo did.",
+        {
+          "examples": [
+            [
+              "roTi",
+              "रोटी"
+            ],
+            [
+              "roti",
+              "रोटी"
+            ],
+            [
+              "baTo",
+              "बाटो"
+            ],
+            [
+              "Dar lagchha.",
+              "दर लाग्छ।"
+            ],
+            [
+              "thuLo",
+              "thuLo"
+            ]
+          ]
+        }
+      ],
+      [
+        "Check the word before you copy it",
+        "These results are from the typing pad on this website, checked on December 13, 2026. The NepType apps can carry an earlier version of the same word engine, so a word may come out differently there. Before you copy a sentence, read it once for ट and त, ड and द, and ण and न.",
+        {
+          "links": [
+            [
+              "Practice with everyday Nepali sentences",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "ne": {
+    "title": "ट कसरी लेख्ने? रोमनबाट ट, ठ, ड, ढ र ण लेख्ने तरिका | NepType",
+    "heading": "ट कसरी लेख्ने? रोमनबाट ट, ठ, ड, ढ र ण लेख्ने तरिका",
+    "description": "सादा t, th, d, dh वा n राखेर पूरा शब्द लेख्नुहोस्: topi बाट टोपी र gadi बाट गाडी आउँछ। डर को सट्टा दर जस्तो गलत अक्षर आए कसरी सच्याउने, त्यो पनि हेर्नुहोस्।",
+    "sections": [
+      [
+        "सादा t वा d राखेर पूरा शब्द लेख्नुहोस्",
+        "NepType मा ट का लागि छुट्टै कुञ्जी छैन। सादा t राखेर पूरा शब्द लेख्नुहोस्, ट चाहिने हो कि त, प्याडले शब्द हेरेर छान्छ। topi बाट टोपी र tarkari बाट तरकारी आउँछ। अरू जोडीमा पनि यस्तै हुन्छ: th बाट ठ वा थ, d बाट ड वा द, dh बाट ढ वा ध र n बाट ण वा न। ट मात्रै चाहिए ta लेखेर सुझावबाट ट छान्नुहोस्।",
+        {
+          "links": [
+            [
+              "टाइपिङ प्याड खोल्नुहोस्",
+              "/#try"
+            ],
+            [
+              "क, ख, ट जस्ता अक्षर एक-एक गरी लेख्ने तरिका",
+              "/articles/type-single-nepali-letters-roman-input/"
+            ]
+          ],
+          "examples": [
+            [
+              "buwako topi harayo.",
+              "बुवाको टोपी हरायो।"
+            ],
+            [
+              "gadi batoma rokyo.",
+              "गाडी बाटोमा रोक्यो।"
+            ],
+            [
+              "doko ra dori lyaau.",
+              "डोको र डोरी ल्याउ।"
+            ],
+            [
+              "dherai dhilo bhayo.",
+              "धेरै ढिलो भयो।"
+            ],
+            [
+              "aaja ganit padhnu chha.",
+              "आज गणित पढ्नु छ।"
+            ],
+            [
+              "tarkari",
+              "तरकारी"
+            ]
+          ]
+        }
+      ],
+      [
+        "ट, ठ, ड, ढ र ण भएका शब्द लेखेर हेर्नुहोस्",
+        "यी शब्द साना अक्षरमा लेख्नुहोस्। हाम्रो जाँचमा सबैमा पहिलो पटकमै सही अक्षर आयो।",
+        {
+          "steps": [
+            "ट: topi लेख्दा टोपी, bato लेख्दा बाटो, tukra लेख्दा टुक्रा",
+            "ठ: mitho लेख्दा मिठो, kaath लेख्दा काठ, chitthi लेख्दा चिट्ठी",
+            "ड: gadi लेख्दा गाडी, ghadi लेख्दा घडी, pahad लेख्दा पहाड",
+            "ढ: dhilo लेख्दा ढिलो, dhukur लेख्दा ढुकुर, padhnu लेख्दा पढ्नु",
+            "ण: ganit लेख्दा गणित, kaaran लेख्दा कारण, purnima लेख्दा पूर्णिमा"
+          ],
+          "examples": [
+            [
+              "hajuraamako chitthi aayo.",
+              "हजुरआमाको चिट्ठी आयो।"
+            ],
+            [
+              "khana mitho chha.",
+              "खाना मिठो छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "डर र अदुवा सुझावबाट छान्नुहोस्",
+        "केही शब्दमा गलत अक्षर आउँछ। डर लेख्न खोज्दा dar बाट दर आयो, त्यसैले malai kukurdekhi dar lagchha. लेख्दा मलाई कुकुरदेखि दर लाग्छ। भयो। aduwa लेख्दा अडुवा आयो, तर सही हिज्जे अदुवा हो। दुईमध्ये जुनसुकै बाकसमा त्यो शब्द थिचेर सुझावबाट डर वा अदुवा छान्नुहोस्। दुवै सुझावको पहिलो पानामै थिए। छानेको हिज्जे त्यही एक ठाउँमा मात्र लाग्छ। उही शब्द फेरि लेखे त्यहाँ पनि हेर्नुहोस्।",
+        {
+          "links": [
+            [
+              "सुझाव कसरी छान्ने",
+              "/typing-guide/"
+            ],
+            [
+              "Schmidt को नेपाली शब्दकोशमा अदुवा",
+              "https://dsal.uchicago.edu/cgi-bin/app/schmidt_query.py?qs=%E0%A4%85%E0%A4%A6%E0%A5%81%E0%A4%B5%E0%A4%BE&searchhws=yes"
+            ]
+          ],
+          "examples": [
+            [
+              "malai kukurdekhi dar lagchha.",
+              "मलाई कुकुरदेखि दर लाग्छ।"
+            ],
+            [
+              "aduwa ra lasun kinnu.",
+              "अडुवा र लसुन किन्नु।"
+            ]
+          ]
+        }
+      ],
+      [
+        "एउटा a वा d थप्दा सही शब्द आउने जोडी",
+        "केही जोडी रोमन हिज्जेबाटै छुट्याउन सजिलो हुन्छ। badhi बाट बढी आउँछ, baadhi बाट नदीको बाढी। danda बाट सजाय भन्ने अर्थको दण्ड आउँछ, daanda बाट डाँडा। budhi बाट बुढी आउँछ, buddhi बाट बुद्धि। हिज्जे थप्दा पनि अर्कै शब्द आए सुझावबाट छान्नुहोस्।",
+        {
+          "links": [
+            [
+              "आ का लागि aa कहिले लेख्ने",
+              "/articles/nepali-aa-long-vowel-roman-input/"
+            ]
+          ],
+          "examples": [
+            [
+              "kholama badhi aayo.",
+              "खोलामा बढी आयो।"
+            ],
+            [
+              "kholama baadhi aayo.",
+              "खोलामा बाढी आयो।"
+            ],
+            [
+              "hamro ghar danda ma chha.",
+              "हाम्रो घर दण्ड मा छ।"
+            ],
+            [
+              "hamro ghar daanda ma chha.",
+              "हाम्रो घर डाँडा मा छ।"
+            ],
+            [
+              "usko budhi ramro chha.",
+              "उसको बुढी राम्रो छ।"
+            ],
+            [
+              "usko buddhi ramro chha.",
+              "उसको बुद्धि राम्रो छ।"
+            ]
+          ]
+        }
+      ],
+      [
+        "ठूलो T, D वा N ले अक्षर फेर्दैन",
+        "ट का लागि ठूलो T लेख्ने बानी छ भने यहाँ त्यसो गर्नु पर्दैन। प्याडले चिनेको नेपाली शब्दमा ठूलो T, D वा N लाई सानो अक्षरसरह पढ्छ: roTi बाट रोटी र baTo बाट बाटो आउँछ, roti र bato लेख्दा पनि त्यही आउँछ। ठूलो अक्षर लेख्दैमा ट वा ड छानिँदैन। Dar lagchha. बाट दर लाग्छ। नै आउँछ र Ta बाट त। शब्दको बीचमा अरू ठूला अक्षर भए शब्द रोमनमै रहन सक्छ, जस्तै thuLo।",
+        {
+          "examples": [
+            [
+              "roTi",
+              "रोटी"
+            ],
+            [
+              "roti",
+              "रोटी"
+            ],
+            [
+              "baTo",
+              "बाटो"
+            ],
+            [
+              "Dar lagchha.",
+              "दर लाग्छ।"
+            ],
+            [
+              "thuLo",
+              "thuLo"
+            ]
+          ]
+        }
+      ],
+      [
+        "कपी गर्नुअघि शब्द पढ्नुहोस्",
+        "यी नतिजा यसै वेबसाइटको टाइपिङ प्याडका हुन्, २०२६ डिसेम्बर १३ मा जाँचिएका। NepType का एपमा यही शब्द इन्जिनको पुरानो संस्करण हुन सक्छ, त्यसैले त्यहाँ कुनै शब्द फरक आउन सक्छ। वाक्य कपी गर्नुअघि ट र त, ड र द, ण र न मिलेको छ कि छैन एक पटक पढ्नुहोस्।",
+        {
+          "links": [
+            [
+              "दैनिक नेपाली वाक्यबाट अभ्यास गर्नुहोस्",
+              "/articles/nepali-typing-practice-everyday-sentences/"
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "editorialReview": {
+    "skill": "humanizer",
+    "reviewedOn": "2026-12-13",
+    "languages": [
+      "en",
+      "ne"
+    ],
+    "pass": "Humanizer pass on 2026-12-13 over the first draft of both languages (draft kept in the run report as before-humanizer.json). English rewritten: the staged opener 'It's important to know that'; a dash sentence with the paired 'all typed …, all correct …'; 'not डर (fear)' contrast tail; 'Simply'; the contrast 'It's not just about speed — it's about sending the right word', cut; 'note that the pad now reads' (change narration) and 'exactly like'; 'Always'; and the closer 'That way, every letter lands exactly where it should', cut. The heading 'A fuller spelling often settles it' became a description of the section. Nepali: 'ध्यान दिनुपर्ने कुरा के छ भने', the dash sentence, 'डर होइन, दर', 'सजिलै', 'यो छिटो लेख्ने कुरा मात्र होइन, …', 'अब', 'ठ्याक्कै', 'सधैँ' and the closer 'यसरी हरेक अक्षर …', cut. Examples, links and steps were asserted unchanged. AI editorial pass, not human or expert review.",
+    "keywordMap": {
+      "ट कसरी लेख्ने (App Store review)": "Nepali title and H1; English title and H1 as 'How to type ट'",
+      "ड/द and ण/न (GitHub issue 8)": "titles, H1, first paragraph and closing check in both languages",
+      "नेपाली अक्षर लेख्ने तरिका (2 impressions, general)": "left out as an exact phrase; the Nepali title uses 'लेख्ने तरिका'. The general alphabet intent belongs to the single-letters page"
+    }
+  }
+}

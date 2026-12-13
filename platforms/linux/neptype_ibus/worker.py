@@ -7,9 +7,17 @@ import threading
 import time
 from .bridge import CoreBridge, BridgeError
 
+def valid_word(word, before, after):
+    """The reply must describe the text it was asked about before anything is replaced."""
+    if not isinstance(word, dict) or not all(isinstance(word.get(k), str) for k in ("before", "after", "roman")): return False
+    roman, tail = word["roman"], word.get("tail")
+    return (before.endswith(word["before"]) and after.startswith(word["after"]) and isinstance(word.get("editable"), bool) and
+            0 < len(roman) <= 128 and roman.isascii() and roman.isalpha() and type(tail) is int and 0 <= tail <= len(roman))
+
 class CandidateWorker:
     def __init__(self, executable, schedule, deliver, timeout=0.25, core_factory=CoreBridge,
-                 retry_delay=1.0, clock=time.monotonic):
+                 retry_delay=1.0, clock=time.monotonic, deliver_word=None):
+        self.deliver_word, self.looking = deliver_word, None
         self.executable, self.schedule, self.deliver = executable, schedule, deliver
         self.timeout, self.core_factory = timeout, core_factory
         self.retry_delay, self.clock = max(0.0, retry_delay), clock
@@ -19,17 +27,24 @@ class CandidateWorker:
         self.thread = threading.Thread(target=self._run, daemon=True, name="neptype-candidate-worker")
         self.thread.start()
 
-    def submit(self, text, generation, language="nepali"):
+    def look(self, before, after, token):
+        """Find the finished word around the caret."""
+        with self.condition:
+            if not self.closed and self.deliver_word:
+                self.looking = (before, after, token)
+                self.condition.notify()
+
+    def submit(self, text, generation, language="nepali", word=None):
         with self.condition:
             if not self.closed:
-                self.pending = (text, generation, language) # newer text supersedes queued work
+                self.pending = (text, generation, language, word) # newer text supersedes queued work
                 self.condition.notify()
 
     def close(self):
         # No join, process operation, or callback on the caller's event thread.
         with self.condition:
             self.closed = True
-            self.pending = None
+            self.pending = self.looking = None
             self.condition.notify()
 
     def _run(self):
@@ -39,11 +54,32 @@ class CandidateWorker:
         try:
             while True:
                 with self.condition:
-                    while self.pending is None and not self.closed:
+                    while self.pending is None and self.looking is None and not self.closed:
                         self.condition.wait()
                     if self.closed: return
-                    text, generation, language = self.pending
-                    self.pending = None
+                    looking, job = (None, self.pending) if self.pending else (self.looking, None)
+                    if job: self.pending = None
+                    else: self.looking = None
+                if looking:
+                    before, after, token = looking
+                    try:
+                        if core is None:
+                            if self.clock() < retry_at: continue
+                            core = self.core_factory(self.executable, timeout=self.timeout)
+                            core_language = "nepali"
+                        word = core.request("touched_word", before=before, after=after).get("result")
+                        if word is not None and not valid_word(word, before, after):
+                            raise BridgeError("invalid word response")
+                    except Exception:
+                        # Typing still works; a letter then starts a new word.
+                        if core is not None: core.close(); core = None
+                        retry_at = self.clock() + self.retry_delay
+                        continue
+                    with self.condition:
+                        if self.closed: return
+                    self.schedule(self.deliver_word, token, before, after, word)
+                    continue
+                text, generation, language, word = job
                 try:
                     # Keep input responsive and avoid repeatedly spawning a
                     # broken or unavailable engine on every keystroke. The
@@ -67,6 +103,8 @@ class CandidateWorker:
                         core_language = language
                     response = core.request("append", text=text)
                     state = response.get("state")
+                    if word and isinstance(state, dict):
+                        state["candidates"] = core.request("continued", word=word[0], spelled=word[1], text=text).get("result")
                     if (not isinstance(state, dict) or state.get("roman") != text or
                             state.get("composing") is not True or state.get("language") != language):
                         # A delayed or duplicated reply can have the same session

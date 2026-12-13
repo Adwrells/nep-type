@@ -36,6 +36,8 @@ class Engine {
     NEPTYPE_FUNCTION(engine_destroy)
     NEPTYPE_FUNCTION(engine_candidates)
     NEPTYPE_FUNCTION(engine_document)
+    NEPTYPE_FUNCTION(engine_touched_word)
+    NEPTYPE_FUNCTION(engine_continued_candidates)
     NEPTYPE_FUNCTION(engine_set_preferences)
     NEPTYPE_FUNCTION(result_output)
     NEPTYPE_FUNCTION(result_token)
@@ -98,6 +100,8 @@ public:
             NEPTYPE_BIND(engine_destroy)
             NEPTYPE_BIND(engine_candidates)
             NEPTYPE_BIND(engine_document)
+            NEPTYPE_BIND(engine_touched_word)
+            NEPTYPE_BIND(engine_continued_candidates)
             NEPTYPE_BIND(engine_set_preferences)
             NEPTYPE_BIND(result_output)
             NEPTYPE_BIND(result_token)
@@ -124,6 +128,17 @@ public:
     std::vector<std::string> candidates(const std::string& roman, int32_t mode=0) {
         validate(roman);
         return read(engine_candidates_(handle_, roman.c_str(), mode)).candidates;
+    }
+    /* No token when the caret touches no word. length is -1 when letters go in as typed. */
+    Document touched_word(const std::string& before, const std::string& after, const std::string& typed) {
+        validate(before); validate(after); validate(typed);
+        auto* found = engine_touched_word_(before.c_str(), after.c_str(), typed.c_str());
+        return found ? read(found) : Document{};
+    }
+    std::vector<std::string> continued_candidates(const std::string& word, const std::string& spelled,
+                                                  const std::string& roman, int32_t mode) {
+        validate(word); validate(spelled); validate(roman);
+        return read(engine_continued_candidates_(word.c_str(), spelled.c_str(), roman.c_str(), mode)).candidates;
     }
     Document document(const std::string& source, int32_t mode, int32_t caret, const char* choice=nullptr) {
         validate(source);

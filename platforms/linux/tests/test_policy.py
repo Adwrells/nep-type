@@ -3,12 +3,15 @@ from neptype_ibus.policy import CompositionPolicy, BACKSPACE, TAB, ISO_LEFT_TAB,
 
 class Host:
     def __init__(self): self.committed = ''; self.display = ''
-    def preedit(self, text, visible): self.display = text if visible else ''
+    def preedit(self, text, visible, cursor=None): self.display = text if visible else ''; self.cursor = cursor
+    def take_word(self, before, after): self.taken = (before, after); return self.allows
+    allows = True
     def commit(self, text): self.committed += text
     def lookup(self, options, selection): self.candidates = (list(options), selection)
 class Worker:
     def __init__(self): self.jobs=[]; self.closed=False
-    def submit(self, raw, generation, language="nepali"): self.jobs.append((raw,generation)); self.last_language = language
+    def submit(self, raw, generation, language="nepali", word=None): self.jobs.append((raw,generation)); self.last_language = language; self.word = word
+    def look(self, before, after, token): self.looked = (before, after, token)
     def close(self): self.closed=True
 
 class PolicyTests(unittest.TestCase):
@@ -17,6 +20,44 @@ class PolicyTests(unittest.TestCase):
         for char in text: self.assertTrue(self.p.process(ord(char), 0))
     def deliver(self, values, error=False):
         raw,generation=self.worker.jobs[-1]; self.p.candidates_ready(generation,raw,values,error)
+    def touch(self, before, after, word):
+        self.p.look(before, after)
+        left, right, token = self.worker.looked
+        self.p.word_ready(token, left, right, word)
+    def word(self, before, after, roman, tail, editable=True):
+        return dict(before=before, after=after, roman=roman, tail=tail, editable=editable)
+    def test_letter_in_a_finished_word_corrects_the_whole_word(self):
+        self.touch('ma mail', '', self.word('mail', '', 'mail', 0))
+        self.type('e')
+        self.assertEqual((self.host.taken, self.host.display, self.worker.word), ((4, 0), 'maile', None))
+    def test_converted_word_keeps_caret_script_and_space(self):
+        self.touch('मले'[:1], 'ले गरे', self.word('म', 'ले', 'male', 2))
+        self.type('i')
+        self.assertEqual((self.host.taken, self.host.display, self.host.cursor, self.worker.word), ((1, 2), 'maile', 3, ('मले', 'male')))
+        self.type('x'); self.assertEqual(self.host.display, 'maixle')
+        self.assertTrue(self.p.process(BACKSPACE, 0)); self.assertEqual((self.host.display, self.host.cursor), ('maile', 3))
+        self.deliver(['मैले', 'मेल'])
+        self.assertTrue(self.p.process(ord(' '), 0))  # its space is already there
+        self.assertEqual((self.host.committed, self.p.raw, self.p.tail), ('मैले', '', 0))
+    def test_backspace_stops_at_the_start_and_punctuation_finishes(self):
+        self.touch('m', 'ale', self.word('m', 'ale', 'male', 3)); self.type('i')
+        for _ in range(4): self.assertTrue(self.p.process(BACKSPACE, 0))
+        self.assertEqual(self.host.display, 'ale')
+        self.assertFalse(self.p.process(ord(','), 0)); self.assertEqual(self.host.committed, 'ale')
+    def test_structured_text_and_refusing_hosts(self):
+        self.touch('me@gm', 'il.com', self.word('gm', 'il', 'gmil', 2, editable=False))
+        self.assertFalse(self.p.process(ord('a'), 0)); self.assertEqual(self.p.raw, '')
+        self.host.allows = False
+        self.touch('mail', '', self.word('mail', '', 'mail', 0)); self.type('e')
+        self.assertEqual((self.host.display, self.p.tail), ('e', 0))
+    def test_old_word_report_is_not_used_after_another_key(self):
+        self.p.look('mail', ''); late = self.worker.looked
+        self.assertFalse(self.p.process(0xff51, 0))
+        self.p.word_ready(late[2], 'mail', '', self.word('mail', '', 'mail', 0))
+        self.type('e'); self.assertEqual(self.host.display, 'e')
+        self.setUp(); self.touch('mail', '', self.word('mail', '', 'mail', 0))
+        self.assertFalse(self.p.process(0xffe1, 0)); self.type('E')  # Shift does not move the caret
+        self.assertEqual(self.host.display, 'mailE')
     def test_original_default_and_boundary(self):
         self.type('ma'); self.deliver(['म','ma']); self.assertEqual(self.host.display,'ma')
         self.assertFalse(self.p.process(ord(' '),0)); self.assertEqual(self.host.committed,'ma')

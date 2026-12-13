@@ -4,19 +4,54 @@
 #include <functional>
 
 namespace neptype {
+// A finished word around the caret, its Roman spelling and how many of those
+// letters follow the caret. Not editable inside emails, links and code.
+struct TouchedWord {
+    std::u16string before, after, roman;
+    std::size_t tail = 0;
+    bool editable = false;
+    bool roman_text() const { return before + after == roman; }
+};
 // The live TSF service and portable tests use the same transaction policy.
 // Ranking belongs to the shared engine. No host text or clipboard is read here.
 class KeyboardSession {
 public:
     using Convert = std::function<std::vector<std::u16string>(const std::u16string&, int)>;
-    KeyboardSession(CandidateAdapter& adapter, Convert convert)
-        : adapter_(adapter), convert_(std::move(convert)) {}
+    using Continue = std::function<std::vector<std::u16string>(const TouchedWord&, const std::u16string&, int)>;
+    KeyboardSession(CandidateAdapter& adapter, Convert convert, Continue continued = {})
+        : adapter_(adapter), convert_(std::move(convert)), continue_(std::move(continued)) {}
+    // A letter typed at the end or in the middle of a word corrects that word.
+    Intent correct(const TouchedWord& word, char16_t letter) {
+        auto intent = adapter_.composition().resume(word.roman, word.tail, letter);
+        if (intent.kind == Kind::Mark) corrected_ = word;
+        return intent;
+    }
+    // Letters typed right before a word may be a new word or the start of that
+    // one. The new word stays first; both read as one is the next choice.
+    void join(const TouchedWord& next) { next_ = next; }
+    // The word after the caret to replace too, when choosing this reads both as one.
+    std::optional<std::u16string> joins(std::size_t index) const {
+        const auto values = adapter_.candidates();
+        if (!next_ || joined_.empty() || index >= values.size() || values[index] != joined_) return std::nullopt;
+        return next_->after;
+    }
+    void reset() { corrected_.reset(); next_.reset(); joined_.clear(); selected_ = 0; }
     bool refresh(int mode) {
         selected_ = 0;
         auto query = adapter_.query();
         if (!query) return true;
         try {
-            auto ranked = convert_(query->original, mode);
+            joined_.clear();
+            auto ranked = corrected_ && !corrected_->roman_text() ? continue_(*corrected_, query->original, mode) : convert_(query->original, mode);
+            if (next_ && !ranked.empty()) {
+                auto whole = next_->roman;
+                whole.insert(0, query->original);
+                const auto values = next_->roman_text() ? convert_(whole, mode) : continue_(*next_, whole, mode);
+                if (!values.empty() && values.front() != query->original && std::find(ranked.begin(), ranked.end(), values.front()) == ranked.end()) {
+                    joined_ = values.front();
+                    ranked.insert(ranked.begin() + 1, joined_);
+                }
+            }
             if (!adapter_.accept(*query, ranked)) return adapter_.accept(*query, {});
             auto choices = adapter_.candidates();
             if (!ranked.empty()) {
@@ -32,7 +67,9 @@ public:
     Intent commit(bool space = false, bool forward = false, bool literal = false) {
         return adapter_.choose(literal ? 0 : selected_, space ? u" " : u"", forward);
     }
-    Intent choose(std::size_t index) { return adapter_.choose(index); }
+    Intent choose(std::size_t index, bool space = false, bool forward = false) {
+        return adapter_.choose(index, space ? u" " : u"", forward);
+    }
     void cycle(int direction) {
         const auto count = adapter_.candidates().size();
         if (count) selected_ = (selected_ + count + direction) % count;
@@ -41,6 +78,9 @@ public:
 private:
     CandidateAdapter& adapter_;
     Convert convert_;
+    Continue continue_;
+    std::optional<TouchedWord> corrected_, next_;
+    std::u16string joined_;
     std::size_t selected_ = 0;
 };
 }

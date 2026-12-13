@@ -163,7 +163,9 @@ fn words_that_only_look_like_these_verbs_are_left_alone() {
     ] {
         let list = core::candidates(typed);
         assert_eq!(list[0], first, "{typed}");
-        assert!(list.iter().all(|w| !w.ends_with("यौँ") && !w.ends_with("नौँ") && !w.ends_with("छौँ")), "{typed}: {list:?}");
+        // बनौँ (let us become) is a request, which verb_forms offers for banau.
+        let persons = list.iter().filter(|w| *w != "बनौँ").any(|w| ["यौँ", "नौँ", "छौँ"].iter().any(|e| w.ends_with(e)));
+        assert!(!persons, "{typed}: {list:?}");
     }
     assert_eq!(core::candidates("sayau")[0], "सयौँ");
 }

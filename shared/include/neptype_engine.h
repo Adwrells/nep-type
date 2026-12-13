@@ -20,6 +20,15 @@ bool neptype_engine_set_preferences(void *engine, const char *json);
 void *neptype_engine_create(const char *dictionary_directory);
 void neptype_engine_destroy(void *engine);
 void *neptype_engine_candidates(void *engine, const char *roman, int32_t mode);
+/* The word the caret touches, from the text on its two sides. typed is the Roman the
+ * person typed for that word, or empty. output: the word; token: its Roman spelling;
+ * token_start: UTF-16 units of the word before the caret; token_length: Roman letters
+ * after the caret, or -1 where letters must go in as typed (emails, links, code).
+ * NULL between words. */
+void *neptype_engine_touched_word(const char *before, const char *after, const char *typed);
+/* Candidates, best first, for roman typed into word, whose spelling was spelled. */
+void *neptype_engine_continued_candidates(const char *word, const char *spelled,
+                                          const char *roman, int32_t mode);
 /* caret and token ranges use UTF-16, matching UIKit/Win32/Java string offsets.
  * choice may be NULL. UI adapters must reject stale source/generation actions.
  */

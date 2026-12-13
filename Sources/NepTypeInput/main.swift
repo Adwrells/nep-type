@@ -322,6 +322,9 @@ class NepTypeInputController: IMKInputController {
     private let replacement = NSRange(location: NSNotFound, length: 0)
     /// The word being typed continues one already in the text, and more text follows it.
     private var textFollowsWord = false
+    /// A finished word right after the one being typed, what both read as together, and
+    /// whether that is the highlighted choice. The text keeps the Roman letters until then.
+    private var joined: (after: String, value: String, selected: Bool)?
     /// Roman typed for words committed by this controller. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
 
@@ -359,7 +362,8 @@ class NepTypeInputController: IMKInputController {
 
     private func refresh(_ sender: Any!, replacing range: NSRange? = nil) {
         guard let client = sender as? IMKTextInput else { return }
-        var text = session.markedText
+        updateJoined()
+        var text = joined?.selected == true ? session.roman : session.markedText
         var caret = (text as NSString).length
         if session.tail > 0, session.selection == 0 || text == session.roman {
             // With the caret inside the word, show the Roman letters it stands between.
@@ -368,9 +372,44 @@ class NepTypeInputController: IMKInputController {
         }
         client.setMarkedText(text, selectionRange: NSRange(location: caret, length: 0), replacementRange: range ?? replacement)
         if session.isComposing {
-            SharedPanel.show(visibleCandidates(), selected: session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+            SharedPanel.show(visibleCandidates(), selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
                              mode: NepaliModePreference.name(session.language))
         } else { showsAllCandidates = false; SharedPanel.hide() }
+    }
+
+    /// Letters typed right before a word may be a new word or the start of that one
+    /// (m before aile). The new word comes first; both read as one is the next choice.
+    private func updateJoined() {
+        guard let after = joined?.after else { return }
+        guard session.isComposing else { joined = nil; return }
+        var whole = InputSession()
+        whole.setLanguage(session.language)
+        let value = whole.resume(before: "", after: after, typed: typedRoman[after] ?? "") && whole.append(session.roman) ? whole.candidates.first ?? "" : ""
+        joined?.value = session.candidates.contains(value) ? "" : value
+        if joined?.value.isEmpty == true { joined?.selected = false }
+    }
+
+    private var choices: [String] {
+        var values = session.candidates
+        if let value = joined?.value, !value.isEmpty { values.insert(value, at: min(1, values.count)) }
+        return values
+    }
+
+    /// Replaces the letters being typed and the word after them with the two read as one.
+    /// Where an app does not allow that, the Roman letters stay in front of the word.
+    private func joinWords(_ after: String, as value: String, in client: IMKTextInput) {
+        let start = client.markedRange().location
+        let whole = session.roman + after
+        if let original = session.cancel() { client.insertText(original, replacementRange: replacement) }
+        guard start != NSNotFound else { return }
+        let range = NSRange(location: start, length: whole.utf16.count)
+        guard NSMaxRange(range) <= client.length(), client.attributedSubstring(from: range)?.string == whole else { return }
+        client.setMarkedText(value, selectionRange: NSRange(location: value.utf16.count, length: 0), replacementRange: range)
+        if client.markedRange().location == start {
+            client.insertText(value, replacementRange: replacement)
+        } else {
+            client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+        }
     }
 
     /// A letter typed against a finished word corrects that word: all of it is marked again
@@ -381,14 +420,17 @@ class NepTypeInputController: IMKInputController {
               value.allSatisfy({ $0.isASCII && $0.isLetter }) else { return .newWord }
         let caret = client.selectedRange(), length = client.length()
         // Apps that do not share their text keep the plain behavior.
-        guard caret.location != NSNotFound, caret.location > 0, caret.length == 0, caret.location <= length else { return .newWord }
+        guard caret.location != NSNotFound, caret.length == 0, caret.location <= length else { return .newWord }
         let start = max(0, caret.location - 64)
-        guard let before = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
+        guard let before = caret.location == 0 ? "" : client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
               before.utf16.count == caret.location - start else { return .newWord }
         let rest = min(64, length - caret.location)
         let after = rest > 0 ? client.attributedSubstring(from: NSRange(location: caret.location, length: rest))?.string ?? "" : ""
-        guard let word = TouchedWord(before: before, after: after), !word.before.isEmpty else { return .newWord }
+        guard let word = TouchedWord(before: before, after: after) else { return .newWord }
         guard word.editable else { return .typeAsIs }
+        let next = after.unicodeScalars.dropFirst(word.after.unicodeScalars.count).first
+        textFollowsWord = next != nil && next != "\n"
+        if word.before.isEmpty { joined = (word.after, "", false); return .newWord }
         let untouched = session
         session.reset()
         guard session.resume(before: word.before, after: word.after, typed: typedRoman[word.text] ?? ""), session.append(value) else {
@@ -403,14 +445,19 @@ class NepTypeInputController: IMKInputController {
             session.reset()
             return .newWord
         }
-        let next = after.unicodeScalars.dropFirst(word.after.unicodeScalars.count).first
-        textFollowsWord = next != nil && next != "\n"
         return .corrected
     }
 
     private func commit(_ sender: Any!, keepContext: Bool, keepLiteralState: Bool = false) {
         guard session.isComposing, let client = sender as? IMKTextInput, compositionOwner.matches(sender as AnyObject?) else { return }
         let roman = session.roman
+        if let word = joined, word.selected {
+            joinWords(word.after, as: word.value, in: client)
+            joined = nil
+            compositionOwner.clear()
+            SharedPanel.hide()
+            return
+        }
         if typedRoman.count < 400, session.markedText != roman { typedRoman[session.markedText] = roman }
         if let text = session.commit(keepContext: keepContext, keepLiteralState: keepLiteralState) { client.insertText(text, replacementRange: replacement) }
         compositionOwner.clear()
@@ -495,26 +542,33 @@ class NepTypeInputController: IMKInputController {
 
     private func visibleCandidates() -> [String] {
         guard session.isComposing else { return [] }
-        return visibleCandidateList(session.candidates, original: session.roman, all: showsAllCandidates)
+        return visibleCandidateList(choices, original: session.roman, all: showsAllCandidates)
     }
 
     /// Suggestions the row leaves out; zero while all are shown.
     private func hiddenCandidateCount() -> Int {
         guard session.isComposing, !showsAllCandidates else { return 0 }
-        let all = visibleCandidateList(session.candidates, original: session.roman, all: true)
-        return all.count - visibleCandidateList(session.candidates, original: session.roman).count
+        let all = visibleCandidateList(choices, original: session.roman, all: true)
+        return all.count - visibleCandidateList(choices, original: session.roman).count
     }
 
     private func cycleVisibleCandidate(_ delta: Int) {
         let list = visibleCandidates()
         guard !list.isEmpty else { return }
-        let current = list.firstIndex(of: session.markedText) ?? 0
+        let current = list.firstIndex(of: joined?.selected == true ? joined!.value : session.markedText) ?? 0
         let step = delta < 0 ? -1 : 1
-        _ = session.select(list[(current + step + list.count) % list.count])
+        let value = list[(current + step + list.count) % list.count]
+        let joins = joined.map { $0.value == value } ?? false
+        joined?.selected = joins
+        if joined?.selected != true { _ = session.select(value) }
     }
 
     private func restorePreviewOrBackspace() -> Bool {
         guard session.isComposing else { return false }
+        if joined?.selected == true {
+            joined?.selected = false
+            return session.select(session.roman)
+        }
         if session.selection != 0 && session.markedText != session.roman {
             return session.select(session.roman)
         }
@@ -600,10 +654,10 @@ class NepTypeInputController: IMKInputController {
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
             for key in keys {
-                let code: UInt16 = key == "<" ? 51 : key == " " ? 49 : 0
+                let code: UInt16 = key == ">" ? 48 : key == "<" ? 51 : key == " " ? 49 : 0
                 let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
                                              characters: String(key), charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: code)!
-                if !handle(event, client: document), key != "<" { document.insertText(String(key), replacementRange: replacement) }
+                if !handle(event, client: document), key != "<", key != ">" { document.insertText(String(key), replacementRange: replacement) }
             }
             let composing = session.isComposing
             _ = session.cancel(); compositionOwner.clear()
@@ -614,7 +668,9 @@ class NepTypeInputController: IMKInputController {
             (result("male gare", 2, "i"), "maile gare|"), (result("male gare", 2, "ix< "), "मैले gare"),
             (result("मले गरे", 1, "i "), "मैले गरे"), (result("घर", 2, "ma "), "घरमा "), (result("male", 2, "i,"), "मैले,"),
             (result("me@gmil.com", 5, "a"), "me@gmail.com"), (result("ma ", 3, "ma "), "ma म "),
-            (result("ghar", 0, "ma "), "म ghar"), (result("mail", 4, "ma ", ignoring: true), "mailम ")
+            (result("ghar", 0, "ma "), "म ghar"), (result("aile gare", 0, "m"), "maile gare|"),
+            (result("aile gare", 0, "m>"), "maile gare|"), (result("aile gare", 0, "m> "), "मैले gare"), (result("ma aile", 3, "m> "), "ma मैले "),
+            (result("aile", 0, "m><"), "maile|"), (result("aile", 0, "m> ", ignoring: true), "m aile"), (result("male", 1, "i<<<"), "ale|"), (result("mail", 4, "ma ", ignoring: true), "mailम ")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
         return checks.allSatisfy { $0.0 == $0.1 }
@@ -811,7 +867,10 @@ class NepTypeInputController: IMKInputController {
             return false
         }
         if event.keyCode == 51 {
-            guard restorePreviewOrBackspace() else { session.reset(); return false }
+            guard restorePreviewOrBackspace() else {
+                if session.isComposing { return true } // the caret is at the start of the word
+                session.reset(); return false
+            }
             if !session.isComposing { compositionOwner.clear() }
             refresh(sender); return true
         }
@@ -843,6 +902,7 @@ class NepTypeInputController: IMKInputController {
         if !wasComposing {
             showsAllCandidates = false
             textFollowsWord = false
+            joined = nil
             if let client = sender as? IMKTextInput {
                 switch correctTouchedWord(typing: text, in: client) {
                 case .corrected: compositionOwner.bind(sender as AnyObject); return true
@@ -857,6 +917,7 @@ class NepTypeInputController: IMKInputController {
             return spaced
         }
         if session.append(text) {
+            joined?.selected = false
             if !wasComposing { compositionOwner.bind(sender as AnyObject) }
             refresh(sender); return true
         }
@@ -865,7 +926,10 @@ class NepTypeInputController: IMKInputController {
         // Backtick state survives whitespace but never survives focus loss.
         let whitespace = text.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
         if whitespace {
+            // The joined word already has its space.
+            let spaced = text == " " && textFollowsWord && joined?.selected == true
             commit(sender, keepContext: text == " ", keepLiteralState: true)
+            if spaced { return true }
         } else {
             commitOriginal(sender)
             session.reset()

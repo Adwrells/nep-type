@@ -21,6 +21,35 @@ class NepTypeEngine(IBus.Engine):
         # In-memory engine-wide mode; IBus client identifiers cannot reliably
         # distinguish apps on all supported desktops, so do not persist per-app.
         self.language = "nepali"
+        self.took_word = False
+        # Connecting keeps IBus's own handler, which stores the text for the host.
+        if hasattr(self, "connect"):
+            self.connect("set-surrounding-text", self._surrounding_text)
+
+    def _surrounding_text(self, _engine, text, cursor, anchor):
+        """The host's text around the caret. Looked at in memory only, never kept or logged."""
+        if self.secure or (self.focus_id_mode and self.active_context_id is None): return
+        value = text.get_text() if hasattr(text, "get_text") else ""
+        policy = self._ensure_policy()
+        if cursor == anchor and 0 <= cursor <= len(value): policy.look(value[:cursor], value[cursor:])
+        else: policy.look("", "")
+
+    def _commits_on_focus_loss(self):
+        mode = getattr(IBus, "PreeditFocusMode", None)
+        return mode is not None and hasattr(mode, "COMMIT") and callable(getattr(self, "update_preedit_text_with_mode", None))
+
+    def take_word(self, before, after):
+        """Remove the finished word at the caret; it continues as the preedit.
+
+        Only where the host supports it and IBus gives the preedit back on focus
+        loss, so a word that was already in the text is never lost.
+        """
+        surrounding = getattr(getattr(IBus, "Capabilite", None), "SURROUNDING_TEXT", 0)
+        if not (surrounding and getattr(self, "client_capabilities", 0) & surrounding and self._commits_on_focus_loss()):
+            return False
+        self.delete_surrounding_text(-before, before + after)
+        self.took_word = True
+        return True
 
     def _mode_property(self):
         label = {"nepali": "नेपाली", "english": "English", "allNepali": "सबै ने"}[self.language]
@@ -40,9 +69,12 @@ class NepTypeEngine(IBus.Engine):
         self.register_properties(props)
 
     def do_enable(self):
+        # Asking once tells the host that this engine uses the text at the caret.
+        if hasattr(self, "get_surrounding_text"): self.get_surrounding_text()
         self._register_mode()
 
     def _forget_policy(self):
+        self.took_word = False
         if self.policy:
             self.policy.abandon_unverified_owner()
             self.policy = None
@@ -88,18 +120,18 @@ class NepTypeEngine(IBus.Engine):
         self.language = target
         self.update_property(self._mode_property())
 
-    def preedit(self, text, visible):
+    def preedit(self, text, visible, cursor=None):
+        cursor = len(text) if cursor is None else cursor
         rendered = IBus.Text.new_from_string(text)
         # Experimental: ask IBus to commit its original Roman preedit on
         # focus loss. This is off by default until real hosts are tested.
         # We never call commit_text from a focus callback with unknown owner.
-        focus_mode = getattr(IBus, "PreeditFocusMode", None)
-        update = getattr(self, "update_preedit_text_with_mode", None)
-        if (os.environ.get("NEPTYPE_IBUS_FOCUS_COMMIT") == "1" and
-                focus_mode is not None and hasattr(focus_mode, "COMMIT") and callable(update)):
-            update(rendered, len(text), visible, focus_mode.COMMIT)
+        # A word taken out of the host's text always uses it.
+        if (os.environ.get("NEPTYPE_IBUS_FOCUS_COMMIT") == "1" or self.took_word) and self._commits_on_focus_loss():
+            self.update_preedit_text_with_mode(rendered, cursor, visible, IBus.PreeditFocusMode.COMMIT)
         else:
-            self.update_preedit_text(rendered, len(text), visible)
+            self.update_preedit_text(rendered, cursor, visible)
+        if not visible: self.took_word = False
 
     def commit(self, text):
         self.commit_text(IBus.Text.new_from_string(text))
@@ -130,7 +162,7 @@ class NepTypeEngine(IBus.Engine):
             policy = CompositionPolicy(None, self, language=self.language)
             # Launching, IPC and teardown happen only in the worker thread.
             if executable and os.path.isabs(executable):
-                worker = CandidateWorker(executable, GLib.idle_add, policy.candidates_ready)
+                worker = CandidateWorker(executable, GLib.idle_add, policy.candidates_ready, deliver_word=policy.word_ready)
                 policy.worker, policy.disabled = worker, False
             policy.secure = self.secure
             self.policy = policy

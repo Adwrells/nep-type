@@ -1,6 +1,8 @@
 #pragma once
 #include "../../../shared/cpp/engine.hpp"
+#include "keyboard_session.h"
 #include <algorithm>
+#include <map>
 
 namespace neptype {
 inline std::u16string keyboard_utf16(const std::string& input) {
@@ -23,6 +25,48 @@ inline std::u16string keyboard_utf16(const std::string& input) {
         else { point -= 0x10000; out.push_back(static_cast<char16_t>(0xd800 + (point >> 10))); out.push_back(static_cast<char16_t>(0xdc00 + (point & 0x3ff))); }
     }
     return out;
+}
+inline std::string keyboard_utf8(const std::u16string& input) {
+    std::string out;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        char32_t point = input[i];
+        if (point >= 0xd800 && point <= 0xdfff) {
+            if (point > 0xdbff || i + 1 == input.size() || input[i + 1] < 0xdc00 || input[i + 1] > 0xdfff) throw std::runtime_error("Invalid UTF-16");
+            point = 0x10000 + ((point - 0xd800) << 10) + (input[++i] - 0xdc00);
+        }
+        if (point < 0x80) out.push_back(static_cast<char>(point));
+        else if (point < 0x800) { out.push_back(static_cast<char>(0xc0 | (point >> 6))); out.push_back(static_cast<char>(0x80 | (point & 0x3f))); }
+        else if (point < 0x10000) { out.push_back(static_cast<char>(0xe0 | (point >> 12))); out.push_back(static_cast<char>(0x80 | ((point >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (point & 0x3f))); }
+        else { out.push_back(static_cast<char>(0xf0 | (point >> 18))); out.push_back(static_cast<char>(0x80 | ((point >> 12) & 0x3f))); out.push_back(static_cast<char>(0x80 | ((point >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (point & 0x3f))); }
+    }
+    return out;
+}
+// The word the caret touches. typed holds the Roman typed for words this session.
+inline std::optional<TouchedWord> keyboard_touched(Engine& engine, const std::u16string& before, const std::u16string& after,
+                                                   const std::map<std::u16string, std::u16string>& typed) {
+    const auto left = keyboard_utf8(before), right = keyboard_utf8(after);
+    auto found = engine.touched_word(left, right, "");
+    if (found.token.empty()) return std::nullopt;
+    const auto known = typed.find(keyboard_utf16(found.output));
+    if (known != typed.end()) found = engine.touched_word(left, right, keyboard_utf8(known->second));
+    TouchedWord word;
+    const auto text = keyboard_utf16(found.output);
+    const auto at = static_cast<std::size_t>(found.start);
+    if (found.start < 0 || at > text.size()) return std::nullopt;
+    word.before = text.substr(0, at); word.after = text.substr(at);
+    word.roman = keyboard_utf16(found.token);
+    word.editable = found.length >= 0;
+    word.tail = word.editable ? static_cast<std::size_t>(found.length) : 0;
+    if (word.tail > word.roman.size()) return std::nullopt;
+    return word;
+}
+inline std::vector<std::u16string> keyboard_continued(Engine& engine, const TouchedWord& word, const std::u16string& roman, int mode) {
+    std::vector<std::u16string> values;
+    for (const auto& value : engine.continued_candidates(keyboard_utf8(word.before + word.after), keyboard_utf8(word.roman), keyboard_utf8(roman), mode)) {
+        if (values.size() >= 12) break;
+        values.push_back(keyboard_utf16(value));
+    }
+    return values;
 }
 inline std::vector<std::u16string> keyboard_candidates(Engine& engine, const std::u16string& token, int mode) {
     if (token.size() > 128 || std::any_of(token.begin(), token.end(), [](char16_t ch) { return ch < 33 || ch > 126; })) throw std::runtime_error("Invalid keyboard token");
