@@ -167,3 +167,52 @@ fn words_that_only_look_like_these_verbs_are_left_alone() {
     }
     assert_eq!(core::candidates("sayau")[0], "सयौँ");
 }
+
+#[test]
+fn two_verbs_behind_one_spelling_are_both_offered() {
+    // The verb whose past form is more common leads: मर्‍यो over मार्‍यो, हार्‍यो over हर्‍यो.
+    for (typed, expected) in [
+        ("mareu", ["मर्\u{200d}यौँ", "मार्\u{200d}यौँ", "मर्\u{200d}यौ", "मार्\u{200d}यौ", "मरेउ"]),
+        ("maryau", ["मर्\u{200d}यौ", "मार्\u{200d}यौ", "मर्\u{200d}यौँ", "मार्\u{200d}यौँ", "मर्\u{200d}यो"]),
+        ("hareu", ["हार्\u{200d}यौँ", "हर्\u{200d}यौँ", "हार्\u{200d}यौ", "हर्\u{200d}यौ", "हरेउ"]),
+        ("haryau", ["हार्\u{200d}यौ", "हर्\u{200d}यौ", "हार्\u{200d}यौँ", "हर्\u{200d}यौँ", "हार्\u{200d}यो"]),
+    ] {
+        starts_with(typed, &expected);
+    }
+    // Typed aa is the long vowel, and गार्, जन् and बान् are not verbs people use.
+    for (typed, not) in [("maareu", "मर्\u{200d}यौँ"), ("gareu", "गार्\u{200d}यौँ"), ("garyau", "गार्\u{200d}यौ"), ("janeu", "जन्यौँ"), ("baneu", "बान्यौँ")] {
+        assert!(!core::candidates(typed).contains(&not.to_string()), "{typed} offers {not}");
+    }
+}
+
+#[test]
+fn a_third_person_subject_takes_yo() {
+    for (typed, expected) in [
+        ("u bhayau", "ऊ भयो"),
+        ("u thiyau", "ऊ थियो"),
+        ("u liyau", "ऊ लियो"),
+        ("u pugyau", "ऊ पुग्यो"),
+        ("u hunthyau", "ऊ हुन्थ्यो"),
+        ("usle garyau", "उसले गर्\u{200d}यो"),
+        ("uniharu thiyau", "उनीहरू थियो"),
+        ("tyo bhayau", "त्यो भयो"),
+        // त्यो is the object here, and तिमी is the subject in the next two.
+        ("tyo garyau", "त्यो गर्\u{200d}यौ"),
+        ("timile tyo garyau", "तिमीले त्यो गर्\u{200d}यौ"),
+        ("timi ra u gayau", "तिमी र ऊ गयौ"),
+        ("tapai gayau", "तपाईं गयौ"),
+    ] {
+        for mode in [0, 2] {
+            assert_eq!(render(typed, mode), expected, "{typed} in mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn chainau_is_chhainau() {
+    for typed in ["chainau", "chhainau", "xainau", "chenau", "chhenau"] {
+        starts_with(typed, &["छैनौ", "छैनौँ"]);
+    }
+    assert_eq!(render("hami chainau", 0), "हामी छैनौँ");
+    assert_eq!(render("timi chainau", 0), "तिमी छैनौ");
+}

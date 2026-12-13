@@ -344,14 +344,30 @@ pub fn present_form(key: &str) -> Option<String> {
     best.map(|(_, form)| form)
 }
 
-/// A past verb typed the chat way, as the verb before its ending and whether the ending is
-/// the negative one: gareu, garyeu and garyau are गर् + यौ, garenau is गर् + एनौ. The letters
-/// before the ending must read as a verb Nepali text uses in the past (थियो, गर्‍यो), so छेउ,
-/// स्याउ and the imperative -देऊ are left alone.
-fn past_verb(key: &str) -> Option<(String, bool)> {
-    if !key.bytes().all(|b| b.is_ascii_lowercase()) {
+type PastVerbs = (String, Option<(String, u32)>, bool);
+/// The past verbs a chat spelling can be, as the verb before the ending, a second verb with
+/// how many times rarer it is, and whether the ending is the negative one: gareu, garyeu and
+/// garyau are गर् + यौ, garenau is गर् + एनौ. The letters before the ending must read as a verb Nepali text uses in the past (थियो, गर्‍यो), so छेउ,
+/// स्याउ and the imperative -देऊ are left alone. One typed a may be short or long, which can
+/// give two verbs: mareu is मर् and मार्.
+fn past_verbs(key: &str) -> Option<PastVerbs> {
+    if !["eu", "yau", "enau"].iter().any(|e| key.ends_with(e)) || !key.bytes().all(|b| b.is_ascii_lowercase()) {
         return None;
     }
+    static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Option<PastVerbs>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(key) {
+        return hit.clone();
+    }
+    let result = read_past_verbs(key);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(key.to_string(), result.clone());
+    result
+}
+fn read_past_verbs(key: &str) -> Option<PastVerbs> {
     let (stem, negative) = ["yeu", "eu", "yau", "yenau", "enau"].iter().find_map(|e| key.strip_suffix(e).map(|s| (s, e.ends_with("nau"))))?;
     // "theu" is the habitual ending typed alone (थ्यौ); any other stem needs a vowel.
     if key != "theu" && (stem.len() < 2 || !stem.contains(['a', 'e', 'i', 'o', 'u'])) {
@@ -359,7 +375,7 @@ fn past_verb(key: &str) -> Option<(String, bool)> {
     }
     // hasideu, pathaideu, gardeu: the imperative of दिनु after another verb. hideu is हिँड्यौँ.
     if let Some(verb) = key.strip_suffix("deu") {
-        let joined = verb.ends_with(|c| !matches!(c, 'a' | 'e' | 'i' | 'o' | 'u')) && past_verb(&format!("{verb}yau")).is_some();
+        let joined = verb.ends_with(|c| !matches!(c, 'a' | 'e' | 'i' | 'o' | 'u')) && past_verbs(&format!("{verb}yau")).is_some();
         if joined || (verb.ends_with('i') && verb.len() >= 3) {
             return None;
         }
@@ -433,18 +449,60 @@ fn past_verb(key: &str) -> Option<(String, bool)> {
         }
     }
     let (_, verb) = best?;
+    // The same verb with one typed a read as the other length, when Nepali text uses two forms
+    // only a verb has. खाने is a form of खा, so a verb खान् needs खान्ने.
+    let used = |v: &str| {
+        let (stem, own) = match v.strip_suffix('्') {
+            Some(root) if root.ends_with('न') => (root, &["्नु", "्ने"][..]),
+            Some(root) => (root, &["्यो", "्नु", "्ने", "्न", "्छ", "्दै"][..]),
+            None => (v, &["यो", "एको", "इन्छ", "उँछ", "उने"][..]),
+        };
+        own.iter().filter(|e| d.frequency(&format!("{stem}{e}")) > 0).count() >= if v.ends_with("न्") { 1 } else { 2 }
+    };
+    let mut verbs = vec![verb];
+    if !key.contains("aa") && alone(&verbs[0]).is_some() {
+        verbs.extend(other_lengths(&verbs[0]).into_iter().filter(|v| alone(v).is_some() && used(v)));
+    }
+    // The verb whose past form is more common goes first (मर्‍यो, मार्‍यो), or the one used more
+    // when the past forms are rare (हार्नु before हर्नु).
+    let total = |v: &String| alone(v).unwrap_or(0);
+    let past = |v: &String| d.frequency(&format!("{v}यो"));
+    let common = verbs.iter().any(|v| past(v) >= 10);
+    if verbs.len() > 1 {
+        verbs.sort_by_key(|v| std::cmp::Reverse((if common { past(v) } else { 0 }, total(v))));
+    }
+    // A verb twenty times rarer is mostly a look-alike (जान्यौ, not जन्यौ).
+    let second = verbs.get(1).map(|v| (v.clone(), total(&verbs[0]) / total(v).max(1))).filter(|(_, rarer)| *rarer < 20);
     // The verb's own nasal is rarely typed (hideu is हिँड्यौँ), as in `present_form`.
-    let nasal = |ending: &str| fallback::nasalised(key, &format!("{verb}{ending}"))?.strip_suffix(ending).map(str::to_string);
-    let nasal = nasal("यो").or_else(|| nasal("दै").filter(|_| verb.ends_with('्')));
-    Some((nasal.unwrap_or(verb), negative))
+    let with_nasal = |verb: String| {
+        let nasal = |ending: &str| fallback::nasalised(key, &format!("{verb}{ending}"))?.strip_suffix(ending).map(str::to_string);
+        nasal("यो").or_else(|| nasal("दै").filter(|_| verb.ends_with('्'))).unwrap_or(verb.clone())
+    };
+    Some((with_nasal(verbs.swap_remove(0)), second.map(|(v, rarer)| (with_nasal(v), rarer)), negative))
 }
-/// The तिमी form of the past verb `key` spells: gareu → गर्यौ, bhayenau → भएनौ.
-fn past_form(key: &str) -> Option<String> {
-    past_verb(key).map(|(verb, negative)| match verb.strip_suffix('्') {
+/// `verb` with one ा left out or added after a letter that has no vowel sign: मर् and मार्.
+fn other_lengths(verb: &str) -> Vec<String> {
+    let chars: Vec<char> = verb.chars().collect();
+    let joined = |parts: [&[char]; 3]| parts.concat().into_iter().collect::<String>();
+    (0..chars.len())
+        .filter_map(|i| match (chars[i], chars.get(i + 1)) {
+            ('ा', _) => Some(joined([&chars[..i], &[], &chars[i + 1..]])),
+            ('क'..='ह', next) if next.is_none_or(|c| ('क'..='ह').contains(c)) => Some(joined([&chars[..=i], &['ा'], &chars[i + 1..]])),
+            _ => None,
+        })
+        .collect()
+}
+/// The तिमी form of a past verb: गर् → गर्यौ, or गरेनौ when negative; भ → भएनौ.
+fn you_past(verb: &str, negative: bool) -> String {
+    match verb.strip_suffix('्') {
         _ if !negative => format!("{verb}यौ"),
         Some(root) => format!("{root}ेनौ"),
         None => format!("{verb}एनौ"),
-    })
+    }
+}
+/// The तिमी form of the past verb `key` spells: gareu → गर्यौ, bhayenau → भएनौ.
+fn past_form(key: &str) -> Option<String> {
+    past_verbs(key).map(|(verb, _, negative)| you_past(&verb, negative))
 }
 /// The first choice for a past verb typed with -eu, -yau or -enau: the हामी form for -eu, as
 /// the owner asked, and the तिमी form for the others. theu stays थेउ (issue 61).
@@ -488,6 +546,21 @@ fn offer_persons(key: &str, list: &mut Vec<String>) {
     list.retain(|w| !forms.contains(w));
     let at = list.iter().position(|w| w == &kept).map_or(0, |i| i + 1);
     list.splice(at..at, forms);
+    // The second verb the same letters spell: mareu is मर्‍यौँ and मार्‍यौँ, then मर्‍यौ and
+    // मार्‍यौ. A much rarer one waits until the first verb's forms and the next word (gayau).
+    let Some((verb, Some((second, rarer)), negative)) = past_verbs(key) else { return };
+    let lead = |verb: &str| eyelash(&if key.ends_with("eu") { you_past(verb, negative) + "ँ" } else { you_past(verb, negative) });
+    if kept != lead(&verb) {
+        return;
+    }
+    let (first, partner) = (lead(&second), eyelash(&if key.ends_with("eu") { you_past(&second, negative) } else { you_past(&second, negative) + "ँ" }));
+    list.retain(|w| w != &first && w != &partner);
+    let at = list.iter().position(|w| w == &kept).map_or(0, |i| i + 1);
+    let (a, b) = if rarer < 5 { (at, at + 2) } else { (at + 2, at + 3) };
+    // Both stay ahead of the Roman letters.
+    let end = list.iter().rposition(|w| native(w)).map_or(at, |i| i + 1);
+    list.insert(a.min(end), first);
+    list.insert(b.min(end + 1), partner);
 }
 
 pub fn base(input: &str) -> Vec<String> {
@@ -620,7 +693,9 @@ pub fn promoted(key: &str) -> Option<String> {
     // itself and goes first. A rare word typed the same way gives way (gamla is also गमला,
     // a flower pot, which stays a suggestion).
     // A past verb (gareu → गर्‍यौँ, bhayau → भयौ) is built the same way.
-    if let Some(form) = future_form(key).or_else(|| past_first(key)) {
+    // chainau is छैनौ: चैनौ and छेनौ are not words.
+    let not_are = ["chainau", "chenau", "chhenau"].contains(&key).then(|| "छैनौ".to_string());
+    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)) {
         cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
         return Some(form);
     }
@@ -1575,6 +1650,9 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             I,
             We,
             You,
+            /// ऊ, उनी, उनीहरू, or a noun with ले or हरू.
+            Third,
+            /// तपाईं, which takes neither -यौ nor -यो in careful writing.
             Other,
         }
         let gap = |i: usize| if i + 1 < words.len() { &text[words[i].end..words[i + 1].start] } else { &text[words[i].end..] };
@@ -1615,8 +1693,14 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 continue;
             }
             if OTHER_SUBJECTS.contains(&roman) {
-                if !marked {
-                    subject = if roman.starts_with("timi") { Subject::You } else { Subject::Other };
+                // "timi ra u" is still तिमी, and "hami ra uni" हामी.
+                let joined = before(i) == Some("ra") && matches!(subject, Subject::We | Subject::You);
+                if !marked && !joined {
+                    subject = match roman {
+                        _ if roman.starts_with("timi") => Subject::You,
+                        _ if roman.starts_with("tapai") => Subject::Other,
+                        _ => Subject::Third,
+                    };
                 }
                 continue;
             }
@@ -1633,7 +1717,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                 || (written.chars().count() >= 3 && !NOT_SUBJECTS.contains(&written.as_str()) && (written.ends_with("ले") || written.ends_with("हरू")))
             {
                 if subject == Subject::Unknown && !marked {
-                    subject = Subject::Other;
+                    subject = Subject::Third;
                 }
                 continue;
             }
@@ -1643,7 +1727,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             let nasal = written.ends_with("एँ") || written.ends_with("ेँ");
             let participle = after(i).is_some_and(|w| AFTER_PARTICIPLE.contains(&w));
             let mut person = None;
-            let agreed = if nasal && (participle || matches!(subject, Subject::Other | Subject::We | Subject::You)) {
+            let agreed = if nasal && (participle || matches!(subject, Subject::Third | Subject::Other | Subject::We | Subject::You)) {
                 Some(written.trim_end_matches('ँ').to_string())
             } else if subject == Subject::I
                 && !participle
@@ -1662,6 +1746,13 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             } else if matches!(subject, Subject::We | Subject::You) {
                 // The other -औ verb forms (गरेनौ, छैनौ) and those typed -eu (timi gareu is गर्‍यौ).
                 person = you_form(&written).filter(|_| roman.ends_with('u')).or_else(|| past_form(roman)).map(|you| if subject == Subject::We { format!("{you}ँ") } else { you });
+                person.clone()
+            } else if roman.ends_with("yau") && written.ends_with("यौ") {
+                // A third person takes -यो (u bhayau is ऊ भयो). Right after त्यो or यो only a verb
+                // that has no object does: tyo garyau is "you did that".
+                let third = format!("{}ो", written.trim_end_matches('ौ'));
+                let that = subject == Subject::Unknown && matches!(before(i), Some("tyo" | "yo")) && NO_OBJECT.contains(&third.as_str());
+                person = Some(third).filter(|w| that || (subject == Subject::Third && (known(w) || past_verbs(roman).is_some())));
                 person.clone()
             } else {
                 None
@@ -1703,6 +1794,8 @@ const OTHER_SUBJECTS: [&str; 18] = [
     "u", "uni", "unle", "unile", "usle", "uniharu", "uniharule", "tiniharu", "tiniharule", "timi", "timile", "timiharu",
     "tapai", "tapain", "tapaile", "tapainle", "tapaiharu", "yiniharu",
 ];
+/// Common past forms of verbs that take no object.
+const NO_OBJECT: [&str; 8] = ["भयो", "थियो", "गयो", "आयो", "पुग्यो", "बस्यो", "हुन्थ्यो", "जान्थ्यो"];
 /// After a past form these make it a participle, which has no chandrabindu (गए पनि, खाए पछि).
 const AFTER_PARTICIPLE: [&str; 9] = ["pachhi", "pachi", "pani", "bhane", "samma", "dekhi", "jasto", "jhai", "pachhiko"];
 /// Words ending in e that are not past verbs.
