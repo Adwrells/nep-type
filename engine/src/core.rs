@@ -166,10 +166,10 @@ pub fn phonetic(input: &str) -> String {
 }
 /// Endings that show a Devanagari stem is a verb: the trusted list must hold the stem with
 /// some of them (जा: जाने, जाएको; गर: गर्ने, गरेको) before a future form is built from it.
-const VOWEL_STEM_ENDINGS: [&str; 12] = ["नु", "ने", "न", "एको", "एका", "एर", "ए", "यो", "इन्छ", "उँछ", "उँदै", "उने"];
-const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने", "्न", "ेको", "ेका", "ेर", "े", "्यो", "्छ", "्दै"];
+pub(crate) const VOWEL_STEM_ENDINGS: [&str; 12] = ["नु", "ने", "न", "एको", "एका", "एर", "ए", "यो", "इन्छ", "उँछ", "उँदै", "उने"];
+pub(crate) const CONSONANT_STEM_ENDINGS: [&str; 10] = ["्नु", "्ने", "्न", "ेको", "ेका", "ेर", "े", "्यो", "्छ", "्दै"];
 /// How often the verb behind a stem appears, counting its common forms.
-const VERB_EVIDENCE: u32 = 10;
+pub(crate) const VERB_EVIDENCE: u32 = 10;
 
 /// A first-person future verb typed the chat way, built from the verb's dictionary form:
 /// jaula → जाउँला, jauli → जाउँली, garula → गरुँला, and the slang jamla → जाम्ला.
@@ -723,13 +723,14 @@ pub fn candidates(input: &str) -> Vec<String> {
             list.insert(at, better);
         }
     }
+    crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     unique(list.iter().map(|w| eyelash(w)))
 }
 /// The consonants and typed vowels of a word, ignoring what Roman typing does not show
 /// reliably: अ/आ, vowel length, aspiration, ट/त and ड/द, the three sibilants, ब/व,
 /// nasal letters versus ं, ँ, ः and the virama. हल and हाल have the same shape;
 /// भएकी and भएको, नाम and नाममा do not.
-fn shape(word: &str) -> String {
+pub(crate) fn shape(word: &str) -> String {
     let mut out = String::new();
     for ch in word.chars() {
         let part = match ch {
@@ -844,7 +845,10 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
             return Some((*word).clone());
         }
     }
-    more_common(key, current, options).or_else(|| misplaced_nasal(key, current)).or_else(|| respelled(key, current))
+    more_common(key, current, options)
+        .or_else(|| misplaced_nasal(key, current))
+        .or_else(|| respelled(key, current))
+        .or_else(|| crate::verb_forms::instead_of(key, current))
 }
 /// A nasal vowel the reading put on the wrong syllable: gahu read as गँहु, when Nepali
 /// writes गहुँ far more often.

@@ -2,6 +2,7 @@ pub mod core;
 pub mod dictionary;
 pub mod fallback;
 pub mod translit;
+pub mod verb_forms;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model"))]
 mod mapped;
