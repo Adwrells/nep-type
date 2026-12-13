@@ -158,7 +158,7 @@ pub fn offer(key: &str, list: &mut Vec<String>) {
     let misplaced = |w: &String| w.contains('ँ') && !forms.contains(w) && d.frequency(w) == 0 && forms.iter().any(|f| bare(f) == bare(w));
     let first = list[at].clone();
     // One fewer where the Roman word comes first (pare), which takes a place itself.
-    let front: Vec<String> = forms.iter().filter(|f| **f != first).take(MOST - at - usize::from(forms.contains(&first))).cloned().collect();
+    let front: Vec<String> = forms.iter().filter(|f| **f != first).take(MOST.saturating_sub(at + usize::from(forms.contains(&first)))).cloned().collect();
     list.retain(|c| *c == first || !misplaced(c));
     let in_reach: Vec<String> = list.iter().take(5).cloned().collect();
     if front.iter().all(|f| in_reach.contains(f)) {
