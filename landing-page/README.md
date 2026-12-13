@@ -27,7 +27,7 @@ The repository-root `netlify.toml` sets:
 - Publish directory: `dist`, relative to that base.
 - Node.js: 22.
 
-The Netlify project is `neptype-app` in the PNW Devs team, linked to `anuphunt/nep-type`. Its primary public URL is `https://neptype.com/` (`www.neptype.com` redirects to the primary domain), and its dashboard is `https://app.netlify.com/projects/neptype-app/overview`. Pushes to `main` trigger production builds. `.netlify/` and the generated `dist/` are ignored in Git.
+The Netlify project is `neptype-app` in the PNW Devs team, linked to `anuphunt/nep-type`. Its primary public URL is `https://neptype.com/` (`www.neptype.com` redirects to the primary domain), and its dashboard is `https://app.netlify.com/projects/neptype-app/overview`. Pushes to `main` do not deploy: the `ignore` rule in `netlify.toml` skips production builds, and the maintainer goes live with a private Netlify build hook. Pull request previews still build automatically. `.netlify/` and the generated `dist/` are ignored in Git.
 
 Canonical URLs, Open Graph metadata, and the sitemap default to `https://neptype.com`, independently of preview URLs. Set `SITE_URL` to override the public HTTPS canonical origin. Preview hostnames, credentials, paths, and localhost origins are rejected. Only an explicit `CONTEXT=production` build is indexable; setting `SITE_URL` alone does not enable indexing. Local and preview builds emit HTML `noindex` plus an `_headers` rule. Their robots.txt allows crawling so crawlers can read the noindex directive, and advertises no sitemap. Production robots.txt advertises the sitemap. For a local production audit, run `CONTEXT=production npm --prefix landing-page run build`. There is no catch-all SPA rewrite, so missing pages return a real 404.
 
