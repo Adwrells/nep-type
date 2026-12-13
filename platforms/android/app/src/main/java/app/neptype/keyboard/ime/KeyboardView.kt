@@ -66,7 +66,8 @@ data class Prediction(val value: String, val selected: Boolean, val original: Bo
 
 /**
  * The suggestion bar and the keys, drawn on one canvas so a redraw never takes a
- * key away from a finger that is already down. Layout matches the iPhone keyboard.
+ * key away from a finger that is already down. Keys sit where most Android keyboards
+ * put them, so people can switch without relearning where to tap.
  */
 @SuppressLint("ViewConstructor")
 class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(context) {
@@ -105,8 +106,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     // Layout
     private var compact = false
     val barHeight get() = context.dpf(if (compact) 36f else 44f)
-    private val rowSpacing get() = context.dpf(if (compact) 6f else 11f)
-    private val topInset get() = context.dpf(if (compact) 6f else 8f)
+    private val rowSpacing get() = context.dpf(if (compact) 6f else 11.7f)
+    private val topInset get() = context.dpf(6f)
+    private val bottomInset get() = context.dpf(if (compact) 6f else 13f)
     private var rows: List<List<Key>> = emptyList()
     private val keys get() = rows.flatten()
     private val predictionCells = List(3) { RectF() }
@@ -166,7 +168,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
         compact = width / metrics.density > 600 && resources.configuration.smallestScreenWidthDp < 600
-        val height = context.dpf(if (compact) 218f else 271f).toInt()
+        val height = context.dpf(if (compact) 218f else 287f).toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -184,31 +186,33 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
 
-        // Keys sit on fixed QWERTY pitches, as on iPhone.
+        // Keys sit on fixed QWERTY pitches.
         if (rows.isEmpty()) return
-        val inset = context.dpf(6.5f)
-        val gap = context.dpf(6f)
+        val inset = context.dpf(4.5f)
+        val gap = context.dpf(5.4f)
         val width = w - 2 * inset
         val keyWidth = max(1f, (width - 9 * gap) / 10)
         val gridHeight = height - bar
-        val keyHeight = max(1f, (gridHeight - topInset - context.dpf(6f) - rowSpacing * (rows.size - 1)) / rows.size)
+        val keyHeight = max(1f, (gridHeight - topInset - bottomInset - rowSpacing * (rows.size - 1)) / rows.size)
+        // Shift, Delete, 123 and Return fill the space beside the seven letters of the third row.
+        val function = max(1f, (width - 7 * keyWidth - 8 * gap) / 2)
         for ((index, buttons) in rows.withIndex()) {
             val y = bar + topInset + index * (keyHeight + rowSpacing)
             fun place(key: Key, x: Float, keyW: Float) = key.frame.set(inset + x, y, inset + x + max(1f, keyW), y + keyHeight)
             if (buttons.isEmpty()) continue
             when (index) {
                 rows.size - 1 -> {
-                    // Page, globe and emoji keys share the left side.
-                    val leading = buttons.dropLast(2)
-                    val smallW = (width * 0.25f - gap) / 2
-                    val end = if (leading.size > 2) width * 0.2f else width * 0.24f
-                    for ((offset, key) in leading.withIndex()) place(key, offset * (smallW + gap), smallW)
-                    val spaceStart = leading.size * (smallW + gap)
-                    place(buttons.last(), width - end, end)
-                    place(buttons[buttons.size - 2], spaceStart, width - end - gap - spaceStart)
+                    // 123, then letter-width keys up to Space, then the full stop and Return.
+                    place(buttons.first(), 0f, function)
+                    place(buttons.last(), width - function, function)
+                    val space = buttons.indexOfFirst { it.kind == Key.Kind.SPACE }
+                    var start = function + gap
+                    for (key in buttons.subList(1, space)) { place(key, start, keyWidth); start += keyWidth + gap }
+                    var end = width - function - gap
+                    for (key in buttons.subList(space + 1, buttons.size - 1).asReversed()) { place(key, end - keyWidth, keyWidth); end -= keyWidth + gap }
+                    place(buttons[space], start, end - start)
                 }
                 2 -> {
-                    val function = keyWidth * 1.35f
                     place(buttons.first(), 0f, function)
                     place(buttons.last(), width - function, function)
                     val middle = buttons.drop(1).dropLast(1)

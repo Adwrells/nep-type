@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -92,7 +93,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private lateinit var numbersKey: Key
     private lateinit var emojiKey: Key
     private lateinit var shiftKey: Key
+    private lateinit var commaKey: Key
+    private lateinit var stopKey: Key
     private var globeShown: Boolean? = null
+    /** Android draws navigation buttons under the keyboard, with its own switch-keyboard button. */
+    private var systemSwitcher = false
     private var bottomRow: List<Key> = emptyList()
     private var shownPage: Page? = null
     private var shownUppercase: Boolean? = null
@@ -160,15 +165,40 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             val bottom = if (Build.VERSION.SDK_INT >= 30)
                 insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement()).bottom
             else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            v.setPadding(0, 0, 0, bottom)
+            // Navigation buttons are 48dp tall. The gesture bar alone is shorter and has no switch button.
+            val switcher = Build.VERSION.SDK_INT >= 30 && insets.getInsets(WindowInsets.Type.navigationBars() or
+                WindowInsets.Type.tappableElement() or WindowInsets.Type.captionBar()).bottom >= dp(40)
+            if (switcher != systemSwitcher) { systemSwitcher = switcher; v.post { updateKeyboard() } }
+            if (v.paddingBottom != bottom) {
+                v.setPadding(0, 0, 0, bottom)
+                // On first show the window is already sized without this padding, which would
+                // leave the bottom row under the gesture bar. A later pass resizes it.
+                v.post { v.requestLayout() }
+            }
             insets
         }
         root = frame
         globeShown = null
         shownPage = null
         shownUppercase = null
+        matchNavigationButtons(isDark)
         updateKeyboard()
         return frame
+    }
+
+    /** Android's hide and switch-keyboard buttons are white unless the keyboard says it is light. */
+    private fun matchNavigationButtons(dark: Boolean) {
+        val window = window?.window ?: return
+        // The strip Android adds for contrast would wash the buttons out on our own background.
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+        } else @Suppress("DEPRECATION") {
+            val light = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val flags = window.decorView.systemUiVisibility
+            window.decorView.systemUiVisibility = if (dark) flags and light.inv() else flags or light
+        }
     }
 
     private fun buildKeys() {
@@ -191,15 +221,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"))
         )
         numbersKey = Key("123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f }
+        commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma")
+        stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop")
         emojiKey = Key("", Key.Kind.COMMAND, "Emoji", "emoji").also { it.icon = Icon.SMILE; it.iconSize = 23f }
     }
 
     private fun buildBottomRow(globe: Boolean) {
         globeShown = globe
-        val row = arrayListOf(numbersKey)
+        val row = arrayListOf(numbersKey, commaKey)
         if (globe) row += Key("", Key.Kind.SYSTEM, "Next keyboard", "globe").also { it.icon = Icon.GLOBE; it.iconSize = 23f }
         row += emojiKey
         row += Key("", Key.Kind.SPACE, "Space", "space")
+        row += stopKey
         row += Key("", Key.Kind.COMMAND, "Return", "return").also { it.icon = Icon.RETURN; it.iconSize = 25f }
         bottomRow = row
     }
@@ -232,6 +265,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             colors = palette
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
+            matchNavigationButtons(isDark)
             hideAllSuggestions(); hideEmoji()
         }
         page = Page.LETTERS
@@ -310,6 +344,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literal) hideEmoji()
         emojiKey.enabled = !literal
         updateBar(view, literal)
+        // The engine still picks the mark: short forms such as डा. keep the plain full stop.
+        val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
+        stopKey.label = if (nepaliStop) "।" else "."
+        stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
         updatePage(view)
         updateCase()
         view.spaceIndicator = when {
@@ -337,7 +375,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var menuState = ""
 
     private fun updatePage(view: KeyboardView) {
-        val globe = Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+        // A second globe would take room from Space, so ours shows only when Android draws none.
+        val globe = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
         if (globeShown != globe) { buildBottomRow(globe); shownPage = null }
         if (shownPage == page) return
         val rows = pages[page] ?: return
@@ -379,6 +418,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             items += Item("All Nepali", "Every word in Nepali", session.language == TypingLanguage.ALL_NEPALI) { setNepaliMode(TypingLanguage.ALL_NEPALI) }
             items += Item("Move cursor left", null, false) { moveCursor(-1); updateKeyboard() }
             items += Item("Move cursor right", null, false) { moveCursor(1); updateKeyboard() }
+            items += Item("Switch keyboard", null, false) { onGlobeHold() }
         } else if (candidatePageCount() > 1) {
             val position = "Page ${candidatePage + 1} of ${candidatePageCount()}"
             items += Item("Previous suggestions", position, false) { changeCandidatePage(-1) }
@@ -741,6 +781,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             "space" -> spaceKey()
             "return" -> returnKey()
             "delete" -> deleteKey()
+            // The engine picks the mark, so this key behaves like "." on the symbols page.
+            "stop" -> typeKey(".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
             else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label)
         }
