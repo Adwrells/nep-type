@@ -41,5 +41,16 @@ int main() {
     assert(c.acknowledge(proposal.generation, false));
     assert(c.original().empty());
     assert(c.choose(u"x", proposal.generation).kind == Kind::Block);
+    // A word taken up again keeps its caret: ma|le + i is mai|le.
+    Composition w;
+    auto mid = w.resume(u"male", 2, u'i'); assert(mid.kind == Kind::Mark && mid.text == u"maile" && mid.tail == 2); ok(w, mid);
+    auto forged = w.character(u'x'); auto moved = forged; moved.tail = 0;
+    assert(forged.text == u"maixle" && !w.matches_pending(moved)); ok(w, forged);
+    auto erased = w.backspace(); assert(erased.text == u"maile" && erased.tail == 2); ok(w, erased);
+    for (int i = 0; i < 3; ++i) ok(w, w.backspace());
+    assert(w.original() == u"le" && w.tail() == 2 && w.backspace().kind == Kind::Pass && !w.has_pending());
+    assert(w.resume(u"male", 2, u'i').kind == Kind::Block); // a word is already being typed
+    auto done = w.interrupt(); assert(done.text == u"le" && done.tail == 0); ok(w, done);
+    assert(w.tail() == 0 && w.resume(u"ab", 3, u'c').kind == Kind::Block && w.resume(u"", 0, u'c').kind == Kind::Block);
     std::cout << "PASS: composition transaction, originals, context isolation, stale candidate, failure and literal boundary\n";
 }

@@ -1,5 +1,5 @@
 //! JSON-lines host adapter. The Linux IBus transport uses this same Rust core.
-use neptype_engine::core::Session;
+use neptype_engine::{core::Session, resume};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -46,6 +46,18 @@ fn main() {
                 response["ok"] = json!(true);
                 match op {
                     "state" => {}
+                    "touched_word" => {
+                        let (before, after) = (r["before"].as_str().unwrap_or(""), r["after"].as_str().unwrap_or(""));
+                        response["result"] = resume::touched(before, after)
+                            .and_then(|w| resume::spelling(&w.before, &w.after, "").map(|(roman, tail)| {
+                                json!({"before":w.before,"after":w.after,"editable":w.editable,"roman":roman,"tail":tail})
+                            }))
+                            .unwrap_or(Value::Null);
+                    }
+                    "continued" => {
+                        let text = |key: &str| r[key].as_str().unwrap_or("");
+                        response["result"] = json!(Session::continued(text("word"), text("spelled"), text("text"), s.mode));
+                    }
                     "append" => {
                         if let Some(text) = r["text"].as_str() {
                             response["accepted"] = json!(s.append(text));

@@ -1,4 +1,5 @@
 import os
+import queue
 import sys
 import tempfile
 import time
@@ -248,6 +249,24 @@ class BridgeTests(unittest.TestCase):
             self.assertFalse(p.process(ord(' '),0)); self.assertEqual(host.result,selected)
         finally: p.close()
 
+    @unittest.skipUnless(os.environ.get('NEPTYPE_TEST_CORE'), 'No core binary provided')
+    def test_live_core_corrects_a_finished_word(self):
+        pending=queue.Queue(); host=Host(); host.take_word=lambda before,after: True
+        host.preedit=lambda text,visible,cursor=None: None
+        p=CompositionPolicy(None,host)
+        worker=CandidateWorker(os.environ['NEPTYPE_TEST_CORE'],lambda fn,*a:pending.put((fn,a)),p.candidates_ready,timeout=2,deliver_word=p.word_ready)
+        p.worker,p.disabled=worker,False
+        def deliver():
+            fn,args=pending.get(timeout=5); fn(*args)
+        try:
+            p.look('मले'[:1],'ले गरे'); deliver()
+            self.assertTrue(p.process(ord('i'),0)); self.assertEqual((p.raw,p.tail),('maile',2)); deliver()
+            self.assertEqual(p.options[p.selection],'मैले')
+            self.assertTrue(p.process(ord(' '),0))
+            p.look('me@gm','il.com'); deliver()
+            self.assertFalse(p.process(ord('a'),0))
+            p.look('ma ',''); deliver(); self.assertIsNone(p.touched)
+        finally: p.close()
     @unittest.skipUnless(os.environ.get('NEPTYPE_TEST_CORE'), 'No core binary provided')
     def test_live_core_explicit_candidate(self):
         import queue

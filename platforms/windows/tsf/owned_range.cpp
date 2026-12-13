@@ -16,6 +16,20 @@ bool selection(ITfContext* context, TfEditCookie cookie, TF_SELECTION& selected,
     BOOL empty = FALSE;
     return !FAILED(selected.range->IsEmpty(cookie, &empty)) && (!empty_only || empty);
 }
+// Collapses a range to the point `tail` units before its end.
+bool caret_point(ITfRange* range, TfEditCookie cookie, std::size_t tail) {
+    if (FAILED(range->Collapse(cookie, TF_ANCHOR_END))) return false;
+    if (!tail) return true;
+    LONG moved = 0;
+    const auto wanted = -static_cast<LONG>(tail);
+    return !FAILED(range->ShiftStart(cookie, wanted, &moved, nullptr)) && moved == wanted && !FAILED(range->Collapse(cookie, TF_ANCHOR_START));
+}
+bool read_text(ITfRange* range, TfEditCookie cookie, std::u16string& text) {
+    std::vector<WCHAR> buffer(129); ULONG length = 0;
+    if (FAILED(range->GetText(cookie, 0, buffer.data(), static_cast<ULONG>(buffer.size()), &length)) || length >= buffer.size()) return false;
+    text.assign(buffer.begin(), buffer.begin() + length);
+    return true;
+}
 bool valid_utf16(const std::u16string& text) {
     for (std::size_t i=0; i<text.size(); ++i) {
         auto value = text[i];
@@ -38,8 +52,10 @@ bool OwnedRange::can_edit(TfEditCookie cookie) const {
     if (!composition_) return true; // ordinary typing may replace a selection
     ComPtr<ITfRange> range;
     if (FAILED(composition_->GetRange(range.out())) || !range.value) return false;
+    ComPtr<ITfRange> expected;
+    if (FAILED(range.value->Clone(expected.out())) || !expected.value || !caret_point(expected.value, cookie, tail_)) return false;
     LONG relation = 1;
-    if (FAILED(caret.value->CompareStart(cookie, range.value, TF_ANCHOR_END, &relation)) || relation != 0) return false;
+    if (FAILED(caret.value->CompareStart(cookie, expected.value, TF_ANCHOR_END, &relation)) || relation != 0) return false;
     std::vector<WCHAR> text(last_text_.size() + 1);
     ULONG read = 0;
     return !FAILED(range.value->GetText(cookie, 0, text.data(), static_cast<ULONG>(text.size()), &read)) &&
@@ -51,7 +67,7 @@ bool OwnedRange::finish(TfEditCookie cookie) {
     old->AddRef(); // termination can synchronously call the composition sink
     const auto hr = old->EndComposition(cookie);
     if (!FAILED(hr) && composition_ == old) {
-        composition_->Release(); composition_ = nullptr; last_text_.clear();
+        composition_->Release(); composition_ = nullptr; last_text_.clear(); tail_ = 0;
     }
     old->Release();
     if (FAILED(hr)) usable_ = false;
@@ -59,15 +75,58 @@ bool OwnedRange::finish(TfEditCookie cookie) {
 }
 void OwnedRange::terminated(ITfComposition* composition) {
     if (composition_ == composition) {
-        composition_->Release(); composition_ = nullptr; last_text_.clear();
+        composition_->Release(); composition_ = nullptr; last_text_.clear(); tail_ = 0;
     }
+}
+
+bool OwnedRange::around(TfEditCookie cookie, std::u16string& before, std::u16string& after) const {
+    if (!usable_ || !context_ || composition_) return false;
+    TF_SELECTION selected{};
+    const bool ok = selection(context_, cookie, selected);
+    ComPtr<ITfRange> caret; caret.value = selected.range;
+    ComPtr<ITfRange> left, right;
+    LONG moved = 0;
+    if (!ok || FAILED(caret.value->Clone(left.out())) || !left.value || FAILED(caret.value->Clone(right.out())) || !right.value ||
+        FAILED(left.value->ShiftStart(cookie, -64, &moved, nullptr)) || FAILED(right.value->ShiftEnd(cookie, 64, &moved, nullptr)) ||
+        !read_text(left.value, cookie, before) || !read_text(right.value, cookie, after)) return false;
+    // The 64-unit limit can cut an emoji in half.
+    if (!before.empty() && before.front() >= 0xdc00 && before.front() <= 0xdfff) before.erase(0, 1);
+    if (!after.empty() && after.back() >= 0xd800 && after.back() <= 0xdbff) after.pop_back();
+    return valid_utf16(before) && valid_utf16(after);
+}
+bool OwnedRange::begin(TfEditCookie cookie, const std::u16string& before, const std::u16string& after) {
+    if (!usable_ || !context_ || composition_ || (before.empty() && after.empty())) return false;
+    TF_SELECTION selected{};
+    const bool ok = selection(context_, cookie, selected);
+    ComPtr<ITfRange> word; word.value = selected.range;
+    const auto left = -static_cast<LONG>(before.size()), right = static_cast<LONG>(after.size());
+    LONG moved = 0;
+    std::u16string text;
+    if (!ok || FAILED(word.value->ShiftStart(cookie, left, &moved, nullptr)) || moved != left ||
+        FAILED(word.value->ShiftEnd(cookie, right, &moved, nullptr)) || moved != right ||
+        !read_text(word.value, cookie, text) || text != before + after) return false;
+    if (!start(cookie, word.value)) return false;
+    last_text_ = std::move(text); tail_ = after.size();
+    // The host may have started it somewhere else. Then the word stays as it is.
+    if (can_edit(cookie)) return true;
+    finish(cookie);
+    return false;
+}
+bool OwnedRange::start(TfEditCookie cookie, ITfRange* range) {
+    ComPtr<ITfContextComposition> manager;
+    if (FAILED(context_->QueryInterface(IID_ITfContextComposition, reinterpret_cast<void**>(manager.out()))) || !manager.value) return false;
+#ifdef NEPTYPE_TSF_TEST
+    return !FAILED(manager.value->StartComposition(cookie, range, nullptr, &composition_)) && composition_;
+#else
+    return !FAILED(manager.value->StartComposition(cookie, range, sink_, &composition_)) && composition_;
+#endif
 }
 
 bool OwnedRange::apply(TfEditCookie cookie, const Intent& intent) {
     mutation_attempted_ = false;
     static_assert(sizeof(WCHAR) == sizeof(char16_t), "TSF requires UTF-16");
     if (!usable_ || !context_ || (intent.kind != Kind::Mark && intent.kind != Kind::Commit) ||
-        intent.text.size() > 4096 || intent.text.size() > static_cast<std::size_t>(std::numeric_limits<LONG>::max()) || !valid_utf16(intent.text)) return false;
+        intent.text.size() > 4096 || intent.tail > intent.text.size() || intent.text.size() > static_cast<std::size_t>(std::numeric_limits<LONG>::max()) || !valid_utf16(intent.text)) return false;
     // Once any operation fails, its side effects may be unknown. Never retry.
     if (!can_edit(cookie)) return false;
     usable_ = false;
@@ -78,13 +137,7 @@ bool OwnedRange::apply(TfEditCookie cookie, const Intent& intent) {
     if (!composition_) {
         // A new token replaces the user's selection as normal text input does.
         if (intent.kind != Kind::Mark) return false;
-        ComPtr<ITfContextComposition> manager;
-        if (FAILED(context_->QueryInterface(IID_ITfContextComposition, reinterpret_cast<void**>(manager.out()))) || !manager.value) return false;
-#ifdef NEPTYPE_TSF_TEST
-        if (FAILED(manager.value->StartComposition(cookie, selected_range.value, nullptr, &composition_)) || !composition_) return false;
-#else
-        if (FAILED(manager.value->StartComposition(cookie, selected_range.value, sink_, &composition_)) || !composition_) return false;
-#endif
+        if (!start(cookie, selected_range.value)) return false;
         // The first range may cover selected text; subsequent ranges must match
         // exactly what we wrote. Snapshot it before the first replacement.
         ComPtr<ITfRange> initial;
@@ -109,16 +162,16 @@ bool OwnedRange::apply(TfEditCookie cookie, const Intent& intent) {
     std::u16string next_text = intent.text;
     mutation_attempted_ = true;
     if (FAILED(range.value->SetText(cookie, 0, reinterpret_cast<const WCHAR*>(intent.text.data()), static_cast<LONG>(intent.text.size())))) return false;
-    // Re-fetch the live composition range before moving the caret to its end.
+    // Re-fetch the live composition range before moving the caret in it.
     ComPtr<ITfRange> caret;
-    if (FAILED(composition_->GetRange(caret.out())) || !caret.value || FAILED(caret.value->Collapse(cookie, TF_ANCHOR_END))) return false;
+    if (FAILED(composition_->GetRange(caret.out())) || !caret.value || !caret_point(caret.value, cookie, intent.tail)) return false;
     selected.range = caret.value;
     selected.style.ase = TF_AE_NONE;
     selected.style.fInterimChar = FALSE;
     if (FAILED(context_->SetSelection(cookie, 1, &selected))) return false;
     if (intent.kind == Kind::Commit) {
         if (!finish(cookie)) return false;
-    } else last_text_.swap(next_text);
+    } else { last_text_.swap(next_text); tail_ = intent.tail; }
     usable_ = true;
     return true;
 }

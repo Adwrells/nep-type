@@ -17,14 +17,22 @@ public:
     bool mutation_attempted() const { return mutation_attempted_; }
     bool can_edit(TfEditCookie cookie) const;
     bool finish(TfEditCookie cookie);
+    // The text on both sides of the caret, or false with a selection or where
+    // the host does not share its text.
+    bool around(TfEditCookie cookie, std::u16string& before, std::u16string& after) const;
+    // Starts a composition over a word already in the text, caret inside it.
+    // False leaves the text and this object as they were.
+    bool begin(TfEditCookie cookie, const std::u16string& before, const std::u16string& after);
 #ifndef NEPTYPE_TSF_TEST
     void set_sink(ITfCompositionSink* sink) { sink_ = sink; }
 #endif
     void terminated(ITfComposition* composition);
 private:
+    bool start(TfEditCookie cookie, ITfRange* range);
     ITfContext* context_ = nullptr;
     ITfComposition* composition_ = nullptr;
     std::u16string last_text_;
+    std::size_t tail_ = 0; // UTF-16 units of last_text_ after the caret
     bool usable_ = true;
     bool mutation_attempted_ = false;
 #ifndef NEPTYPE_TSF_TEST

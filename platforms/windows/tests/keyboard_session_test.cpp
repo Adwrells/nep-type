@@ -62,6 +62,33 @@ int main(int argc, char** argv) {
             assert(commit.text == std::u16string(word)+u" ");
             assert(real.composition().acknowledge(commit.generation,true));
         }
+        // Letters typed against words already in the text.
+        assert(keyboard_utf16(keyboard_utf8(u"म😀a")) == u"म😀a");
+        std::map<std::u16string, std::u16string> typed{{u"मेले", u"maile"}};
+        KeyboardSession editing(real, [&](const std::u16string& word, int mode) { return keyboard_candidates(engine, word, mode); },
+            [&](const TouchedWord& word, const std::u16string& roman, int mode) { return keyboard_continued(engine, word, roman, mode); });
+        struct Edit { std::u16string before, after, keys, want; };
+        for (const auto& item : std::vector<Edit>{{u"ma mail", u"", u"e", u"मैले"}, {u"ma", u"le gare", u"i", u"मैले"}, {u"म", u"ले गरे", u"i", u"मैले"},
+                                                  {u"घर", u"", u"ma", u"घरमा"}, {u"कम", u"", u"ma", u"कममा"}}) {
+            auto word = keyboard_touched(engine, item.before, item.after, typed);
+            assert(word && word->editable);
+            auto intent = editing.correct(*word, item.keys[0]); assert(intent.kind == Kind::Mark);
+            assert(real.composition().acknowledge(intent.generation, true));
+            type(real, item.keys.substr(1)); assert(editing.refresh(0));
+            auto commit = editing.commit(); assert(commit.text == item.want);
+            assert(real.composition().acknowledge(commit.generation, true)); editing.reset();
+        }
+        auto known = keyboard_touched(engine, u"मेले", u"", typed); assert(known && known->roman == u"maile" && known->tail == 0);
+        assert(!keyboard_touched(engine, u"ma ", u" ho", typed));
+        auto email = keyboard_touched(engine, u"me@gm", u"il.com", typed); assert(email && !email->editable);
+        // m before aile: a new word first, then both read as one.
+        auto next = keyboard_touched(engine, u"", u"aile gare", typed); assert(next && next->before.empty());
+        editing.join(*next); type(real, u"m"); assert(editing.refresh(0));
+        auto values = real.candidates(); auto whole = std::find(values.begin(), values.end(), u"मैले");
+        assert(whole != values.end());
+        const auto at = static_cast<std::size_t>(whole - values.begin());
+        assert(editing.selected() != at && editing.joins(at) == std::u16string(u"aile") && !editing.joins(editing.selected()));
+        auto both = editing.choose(at); assert(both.text == u"मैले" && real.composition().acknowledge(both.generation, true)); editing.reset();
         type(real,u"hello"); assert(live.refresh(1)); assert(live.commit().text == u"hello");
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-begin).count();
         std::cout << "Real shared engine: 100 conversions and literal URL/email/number checks, " << elapsed << " ms\n";

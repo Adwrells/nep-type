@@ -2024,6 +2024,16 @@ impl Session {
         self.tail = tail;
         true
     }
+    /// The choices for `roman`, typed into `word` whose Roman spelling was `spelled`.
+    /// For keyboards that keep their own composition instead of a session.
+    pub fn continued(word: &str, spelled: &str, roman: &str, mode: u8) -> Vec<String> {
+        let mut session = Self { mode, ..Self::default() };
+        if !session.append(roman) {
+            return vec![roman.into()];
+        }
+        session.original = native(word).then(|| (word.into(), spelled.into()));
+        session.candidates()
+    }
     /// Keeps the Nepali word that was there as a choice: first while its Roman is unchanged
     /// or only a joined ending was added (घर + ma is घरमा), last when more was added.
     fn keep_original(&self, word: &str, alternatives: &mut Vec<String>) {

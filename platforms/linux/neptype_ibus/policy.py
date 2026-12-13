@@ -46,12 +46,50 @@ class CompositionPolicy:
         self.secure = False
         self.closed = False
         self.code_before_token = False
+        self.tail = 0         # letters of raw after the caret
+        self.word = None      # (word, its Roman) when a finished word was taken up again
+        self.follows = False  # more text on the line after that word
+        self.default = 0      # the choice Space uses without Tab
+        self.touched = None   # the finished word at the caret, as last reported
+        self.looking = 0
+
+    def look(self, before, after):
+        """The host reported its text around the caret. Find the word there in the
+        background, so a letter typed against it can correct the whole word."""
+        self.looking += 1
+        self.touched = None
+        if self.raw or self.disabled or self.secure or self.closed or self.language == "english" or not before:
+            return
+        lookup = getattr(self.worker, "look", None)
+        if lookup:
+            lookup(before[-64:], after[:64], self.looking)
+
+    def word_ready(self, token, before, after, word):
+        if token != self.looking or self.raw or self.closed or self.secure or not word: return
+        rest = after[len(word["after"]):]
+        self.touched = dict(word, follows=bool(rest) and rest[0] not in "\r\n")
+
+    def _take(self, touched, letter):
+        """Move the finished word at the caret into the composition, with the new letter."""
+        take = getattr(self.host, "take_word", None)
+        if not take or not take(len(touched["before"]), len(touched["after"])): return False
+        roman, self.tail = touched["roman"], touched["tail"]
+        at = len(roman) - self.tail
+        self.raw = roman[:at] + letter + roman[at:]
+        word = touched["before"] + touched["after"]
+        self.word = None if word == roman else (word, roman)
+        self.follows = touched["follows"]
+        return True
+
+    def _clear(self):
+        self.raw, self.tail, self.word, self.follows = "", 0, None, False
 
     def _show(self):
         # Keep the original keys in the host-owned preedit even when the
         # lookup panel highlights a candidate. If the host commits preedit on
         # focus loss, it receives the user's keys rather than a preview.
-        self.host.preedit(self.raw, bool(self.raw))
+        if self.tail: self.host.preedit(self.raw, True, len(self.raw) - self.tail)
+        else: self.host.preedit(self.raw, bool(self.raw))
         lookup = getattr(self.host, "lookup", None)
         if lookup:
             lookup(self.options if self.raw and len(self.options) > 1 else [], self.selection)
@@ -59,14 +97,15 @@ class CompositionPolicy:
     def _invalidate(self):
         self.generation += 1
         self.options = [self.raw] if self.raw else []
-        self.selection = 0
+        self.selection = self.default = 0
 
     def _queue(self):
         self._invalidate()
         # Treat an open backtick span as literal. Any backtick in the current
         # token also suppresses suggestions, even when it closes the span.
         if self.raw and not self.code_before_token and "`" not in self.raw:
-            self.worker.submit(self.raw, self.generation, self.language)
+            if self.word: self.worker.submit(self.raw, self.generation, self.language, self.word)
+            else: self.worker.submit(self.raw, self.generation, self.language)
 
     def candidates_ready(self, generation, raw, values, error):
         # Called only on the IBus thread by the supplied scheduler.
@@ -79,12 +118,13 @@ class CompositionPolicy:
             self._show()
             return
         self.options = ([raw] + list(dict.fromkeys(v for v in values if safe_candidate(v) and v != raw)))[:9]
-        self.selection = 0
+        # A corrected Nepali word stays Nepali unless another choice is made.
+        self.selection = self.default = 1 if self.word and len(self.options) > 1 else 0
         self._show()
 
     def flush_original(self):
         original = self.raw
-        self.raw = ""
+        self._clear()
         self.code_before_token = False
         self._invalidate()
         if original:
@@ -106,7 +146,8 @@ class CompositionPolicy:
         """
         if self.closed: return
         self.closed = True
-        self.raw = ""
+        self._clear()
+        self.touched = None
         self.code_before_token = False
         self._invalidate()
         if self.worker: self.worker.close()
@@ -130,6 +171,11 @@ class CompositionPolicy:
 
     def process(self, keyval, state):
         if state & RELEASE_MASK or self.disabled or self.secure or self.closed or self.language == "english": return False
+        touched = self.touched
+        if not 0xffe1 <= keyval <= 0xffee:
+            # Any key can change the text or move the caret. Only a new report counts then.
+            self.touched = None
+            self.looking += 1
         if state & (CONTROL_MASK | ALT_MASK | SUPER_MASK):
             self.flush_original(); return False
         if keyval == ESCAPE and self.raw:
@@ -145,21 +191,31 @@ class CompositionPolicy:
         if keyval == BACKSPACE and self.raw:
             # Undo a preview first without deleting a character from the
             # original; a second Backspace edits the Roman token normally.
-            if self.selection != 0:
-                self.selection = 0
+            if self.selection != self.default:
+                self.selection = self.default
                 self._show(); return True
-            self.raw = self.raw[:-1]
+            at = len(self.raw) - self.tail
+            if at == 0: return True  # the caret is at the start of the word
+            self.raw = self.raw[:at - 1] + self.raw[at:]
             self._queue(); self._show(); return True
-        if 33 <= keyval <= 126:
+        letter = 33 <= keyval <= 126 and chr(keyval).isalpha()
+        if letter and not self.raw and touched:
+            # Inside an email, a link or code the letter goes in as typed.
+            if not touched["editable"]: return False
+            if touched["before"] and self._take(touched, chr(keyval)):
+                self._queue(); self._show(); return True
+        if 33 <= keyval <= 126 and (letter or not self.tail):
             if len(self.raw) >= 256:
                 self.flush_original(); return False
-            self.raw += chr(keyval)
+            at = len(self.raw) - self.tail
+            self.raw = self.raw[:at] + chr(keyval) + self.raw[at:]
             self._queue(); self._show(); return True
         if self.raw:
             # Only deliberate whitespace boundaries may accept a selected
             # preview. Cursor navigation, forward-delete, non-ASCII input and
             # unknown host keys must preserve the original before handoff.
-            if keyval not in (32, RETURN):
+            # Punctuation inside a corrected word finishes it the same way.
+            if keyval not in (32, RETURN) and not (self.tail and 33 <= keyval <= 126):
                 self.flush_original()
                 return False
             # Preserve code spans across whitespace. Other host actions or
@@ -167,11 +223,14 @@ class CompositionPolicy:
             # different client. Escaped/nested backticks remain unsupported.
             next_code = self.code_before_token ^ (self.raw.count("`") % 2 == 1)
             result = self.raw if self.code_before_token or "`" in self.raw else (self.options[self.selection] if self.options else self.raw)
-            self.raw = ""
+            # The text after a corrected word already starts with its space.
+            spaced = keyval == 32 and self.tail > 0 and self.follows
+            self._clear()
             self.code_before_token = next_code
             self._invalidate()
             self.host.commit(result)
             self._show()
+            return spaced
         return False
 
 def should_consume_key(keyval, keycode, state):
