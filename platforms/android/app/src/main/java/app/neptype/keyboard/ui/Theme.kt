@@ -30,14 +30,14 @@ object SetupStyle {
 
 /** The keyboard's colours follow the system light or dark setting, as on iPhone. */
 class KeyboardColors(dark: Boolean) {
-    val background = if (dark) Color.rgb(22, 22, 24) else Color.rgb(209, 212, 217)
+    val background = if (dark) Color.rgb(22, 22, 24) else Color.rgb(236, 238, 242)
     val key = if (dark) gray(59) else Color.WHITE
     /** Shift, delete, 123 and return: darker than letters, as on iPhone. */
     val functionKey = if (dark) gray(43) else Color.rgb(171, 177, 186)
     val text = if (dark) Color.WHITE else Color.BLACK
     val secondaryText = if (dark) gray(166) else gray(97)
     val divider = if (dark) gray(64) else gray(166)
-    val selectedPrediction = if (dark) gray(61) else gray(240)
+    val selectedPrediction = if (dark) gray(61) else Color.WHITE
     val popup = if (dark) gray(92) else Color.WHITE
     val pressed = if (dark) gray(122) else gray(230)
     val shadow = if (dark) Color.argb(60, 0, 0, 0) else Color.argb(80, 0, 0, 0)
