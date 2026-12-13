@@ -477,6 +477,10 @@ pub fn promoted(key: &str) -> Option<String> {
         cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
         return Some(form);
     }
+    if let Some(form) = went_form(key) {
+        cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
+        return Some(form);
+    }
     let chosen = promoted_word(key);
     // The word that would be first: a nasal vowel that was not typed out is still written
     // when Nepali text spells the word with it more often (thau is ठाउँ).
@@ -513,6 +517,35 @@ pub fn promoted(key: &str) -> Option<String> {
     cache.insert(key.to_string(), result.clone());
     result
 }
+/// A past or joined form of जानु (to go) typed with one a: gain and gayin are गइन्, gaisakyo is
+/// गइसक्यो. The readings with a long आ belong to गाउनु (to sing), which is far rarer and can
+/// be typed with aa (gaaisakyo is गाइसक्यो).
+fn went_form(key: &str) -> Option<String> {
+    let rest = key.strip_prefix("ga")?;
+    let rest = rest.strip_prefix('y').unwrap_or(rest).strip_prefix('i')?;
+    let ending = match rest {
+        "n" => "न्".to_string(),
+        "na" => "नँ".to_string(),
+        "nan" => "नन्".to_string(),
+        "nas" => "नस्".to_string(),
+        _ => {
+            if !["sak", "rah", "hal", "rakh"].iter().any(|verb| rest.starts_with(verb)) {
+                return None;
+            }
+            let options = candidates(rest);
+            // It keeps every typed vowel: rahanchhu is रहन्छु here, not the commoner रहन्छ.
+            let typed = shape(&phonetic(rest));
+            let word = options.iter().find(|c| native(c) && shape(c) == typed)?;
+            if !JOINED_VERBS.iter().any(|verb| word.starts_with(verb)) {
+                return None;
+            }
+            // sakin is सकिन् (she could) after गइ, not सकिन.
+            let closed = format!("{word}्");
+            if rest.ends_with("in") && options.contains(&closed) { closed } else { word.clone() }
+        }
+    };
+    Some(format!("गइ{ending}"))
+}
 /// `key` without a y typed between a vowel and i, or a w between a vowel and u
 /// (bhayisakeko → bhaisakeko, aawunu → aaunu): all of them dropped, then each one alone,
 /// for a word that has a real one too (dayitwalayi is दायित्वलाई). Empty when it has neither.
@@ -545,6 +578,13 @@ fn joined_verb(word: &str) -> bool {
             && d.frequency(&format!("{stem}इ")).max(d.frequency(&format!("{stem}ई"))) >= fallback::WEIGHTS.min_count
     })
 }
+/// Whether `word` is a negative past form (खाइनँ, भइनन्) of a verb whose -इन् form is known.
+fn negative_past(word: &str) -> bool {
+    ["इनँ", "इनन्"]
+        .iter()
+        .filter_map(|e| word.strip_suffix(e))
+        .any(|stem| Dictionaries::shared().frequency(&format!("{stem}इन्")) >= fallback::WEIGHTS.min_count)
+}
 /// The word `key` spells when its "yi" or "wu" after a vowel is the vowel इ/ई or उ/ऊ, as "ye"
 /// is ए: bhayisakeko is भइसकेको, aawunu is आउनु. `current` is the reading that writes the
 /// glide; a word Nepali really spells with यि, यी or वु (स्थायी, दायित्व) keeps it.
@@ -558,17 +598,28 @@ fn glide_unwritten(key: &str, current: &str) -> Option<String> {
     let literal = count(current);
     let reading = |plain_key: &String| {
         let options = candidates(plain_key);
-        let first = options.iter().find(|c| native(c))?.replace('\u{200d}', "");
+        let mut first = options.iter().find(|c| native(c))?.replace('\u{200d}', "");
+        // Two typed i's may read as one long ई (liin as लीन); the literal reading with its य
+        // left out is then the word, when Nepali text uses it (लियिन → लिइन्).
+        if !first.contains(['इ', 'ई', 'उ', 'ऊ']) {
+            let plain = current.replace("यि", "इ").replace("यी", "ई");
+            first = [format!("{plain}्"), plain].into_iter().find(|w| options.contains(w) && d.frequency(w) >= fallback::WEIGHTS.min_count)?;
+        }
         if !first.contains(['इ', 'ई', 'उ', 'ऊ']) {
             return None;
         }
         // The typed a may be the short one, and a final i either length: gayi is गई (went)
         // more often than गाई (cow), and aayi is आई. A reviewed entry keeps its vowel length.
         let reviewed = d.lexicon.contains_key(plain_key);
+        // So does a noun `noun_in_ai` chose over a known ै word (kamayi is कमाइ, as kamai is).
+        let settled = first.strip_suffix("ाइ").is_some_and(|stem| {
+            let count = d.frequency(&format!("{stem}ै"));
+            count >= fallback::WEIGHTS.min_count && noun_in_ai(stem, count).as_ref() == Some(&first)
+        });
         let word = options
             .iter()
             .filter(|o| d.frequency(o) > d.frequency(&first))
-            .filter(|o| short_before_i(&first, o) || (!reviewed && one_i(&first) == one_i(o)))
+            .filter(|o| short_before_i(&first, o) || (!reviewed && !settled && one_i(&first) == one_i(o)))
             .max_by_key(|o| d.frequency(o))
             .cloned()
             .unwrap_or(first);
@@ -579,6 +630,7 @@ fn glide_unwritten(key: &str, current: &str) -> Option<String> {
             count(&word) >= fallback::WEIGHTS.min_count
                 || (!d.spelled(current) && (d.spelled(&word) || d.frequency(&word) > 0))
                 || joined_verb(&word)
+                || negative_past(&word)
         } else {
             // A literal reading Nepali text uses gives way only to a far more common whole
             // word, and a common one only to the same letters (trayi is त्रयी, not तराई).
@@ -812,7 +864,7 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     let initials = key.len() <= 2 && !key.contains(['a', 'e', 'i', 'o', 'u']);
     // NepType writes these everyday spellings even where formal text uses another (रुप, not रूप).
     let everyday_spelling = EVERYDAY_STEMS.iter().any(|stem| current.starts_with(stem)) || current.contains("महत्व");
-    if initials || everyday_spelling || d.lexicon.get(key).and_then(|v| v.first()).is_some_and(|w| w == current) {
+    if initials || everyday_spelling || went_form(key).is_some_and(|w| w == current) || d.lexicon.get(key).and_then(|v| v.first()).is_some_and(|w| w == current) {
         return None;
     }
     let top: Vec<&String> = options.iter().take(5).filter(|o| native(o) && o.as_str() != current).collect();
@@ -845,10 +897,26 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
             return Some((*word).clone());
         }
     }
+    if let Some(noun) = current.strip_suffix('ै').filter(|_| key.ends_with("ai")).and_then(|stem| noun_in_ai(stem, d.frequency(current))) {
+        return Some(noun);
+    }
     more_common(key, current, options)
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
+}
+/// The word in -ाइ or -ाई for a final "ai" first read as ै: kamai is कमाइ (earnings), not कमै.
+/// Nepali text splits such a word between its two spellings, so they are counted together
+/// against the ै word, seen `count` times. The spelling with इ, the one a noun made from a
+/// verb takes, gives way only when the other is clearly more common (बनाई).
+fn noun_in_ai(stem: &str, count: u32) -> Option<String> {
+    let d = Dictionaries::shared();
+    let (short, long) = (format!("{stem}ाइ"), format!("{stem}ाई"));
+    let (shorts, longs) = (d.frequency(&short), d.frequency(&long));
+    if shorts + longs < 5 * count.max(fallback::WEIGHTS.min_count) {
+        return None;
+    }
+    Some(if longs > 2 * shorts { long } else { short })
 }
 /// A nasal vowel the reading put on the wrong syllable: gahu read as गँहु, when Nepali
 /// writes गहुँ far more often.
