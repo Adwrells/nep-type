@@ -48,6 +48,25 @@ pub struct Rendered {
     pub text: String,
     pub words: Vec<Word>,
 }
+/// Whether a word with a capital after a small first letter stays as typed, as names and code
+/// do (iPhone, eSewa, getData). People also type ट, ठ, ड, ढ and ण with a capital T, D or N;
+/// when the same letters in lowercase spell a known Nepali word (roTi, gaDi), it is that word.
+fn keeps_inner_capital(word: &str) -> bool {
+    let mut letters = word.chars();
+    if !letters.next().is_some_and(|c| c.is_lowercase()) || !letters.any(|c| c.is_uppercase()) {
+        return false;
+    }
+    let product = word.starts_with(['i', 'e']) && word.chars().nth(1).is_some_and(|c| c.is_uppercase());
+    if product || word.chars().any(|c| !c.is_ascii_lowercase() && !matches!(c, 'T' | 'D' | 'N')) {
+        return true;
+    }
+    let key = word.to_lowercase();
+    let d = Dictionaries::shared();
+    !d.lexicon.contains_key(&key)
+        && !candidates(&key).iter().find(|c| native(c)).is_some_and(|reading| {
+            d.frequency(reading) >= fallback::WEIGHTS.min_count && fallback::natural_reading(&key, reading)
+        })
+}
 pub fn tokens(source: &str) -> Vec<Token> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re=RE.get_or_init(||Regex::new(r#"(?s:```(?:.*?```|.*\z))|(?i:https?://[^\s]+|www\.[^\s]+|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})|(?m:`[^`\n]*(?:`|$))|(?:[A-Za-z0-9._~\-]+/)+[A-Za-z0-9._~\-]+|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+|(?:[A-Za-z_][A-Za-z0-9_]*[0-9_][A-Za-z0-9_]*|[0-9]+[A-Za-z_][A-Za-z0-9_]*)|[a-z]+[A-Z][A-Za-z]*|[A-Za-z]+(?:['’_-][A-Za-z]+)+|[A-Za-z]+"#).unwrap());
@@ -60,8 +79,7 @@ pub fn tokens(source: &str) -> Vec<Token> {
             let text = m.as_str();
             offset += units(text);
             byte = m.end();
-            let mixed = text.chars().next().is_some_and(|c| c.is_lowercase())
-                && text.chars().skip(1).any(|c| c.is_uppercase());
+            let mixed = keeps_inner_capital(text);
             Token {
                 text: text.into(),
                 start,
@@ -2064,9 +2082,7 @@ impl Session {
             RE.get_or_init(|| Regex::new(r#"^([("'\[]*)([A-Za-z]+)([.,!?;:)'\]]*)$"#).unwrap());
         let c = re.captures(&self.roman)?;
         let word = &c[2];
-        if word.chars().next().is_some_and(|c| c.is_lowercase())
-            && word.chars().skip(1).any(|c| c.is_uppercase())
-        {
+        if keeps_inner_capital(word) {
             return None;
         }
         Some((c[1].into(), word.into(), c[3].into()))
