@@ -489,6 +489,11 @@ fn endings() -> &'static [(String, String)] {
     })
 }
 
+/// The Nepali spelling of a joined ending typed on its own (lai is लाई, haruko is हरूको).
+pub fn ending(roman: &str) -> Option<&'static str> {
+    endings().iter().find(|(r, _)| r == roman).map(|(_, dev)| dev.as_str())
+}
+
 /// How often the trusted list has `word` with one joined ending removed (घरहरूमा → घर),
 /// or 0 when `word` does not end in one or the stem is not a trusted word.
 pub fn stem_count(word: &str) -> u32 {

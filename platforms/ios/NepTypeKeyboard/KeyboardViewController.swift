@@ -76,6 +76,12 @@ final class KeyboardViewController: UIInputViewController {
     /// "।" and "." while the caret is right after one of them, the written one first.
     private var fullStopChoices: [String] = []
     private var replacingWord = false
+    /// Keys pressed while a finished word is being taken up, in order.
+    private var heldKeys: [() -> Void]?
+    /// The word being typed continues one already in the text, and more text follows it.
+    private var textFollowsWord = false
+    /// A finished word right after the one being typed, and the two read as one word.
+    private var joinedWord: (after: String, value: String)?
     private var pendingCursor = 0
     private var cursorStepper: Timer?
     /// Roman typed for words committed this session. Memory only, never stored.
@@ -219,7 +225,7 @@ final class KeyboardViewController: UIInputViewController {
     /// and in literal fields, where taps go to the nearest key.
     private var letterContext: Substring? {
         guard shownPage == .letters, !literalField else { return nil }
-        if session.isComposing { return Substring(session.roman) }
+        if session.isComposing { return Substring(session.romanBeforeCaret) }
         let before = editor.contextBefore ?? ""
         return before[(before.lastIndex { !($0.isASCII && $0.isLetter) }.map { before.index(after: $0) } ?? before.startIndex)...]
     }
@@ -645,13 +651,29 @@ final class KeyboardViewController: UIInputViewController {
     private func refreshCandidates() {
         candidatePage = 0
         pagedChoice = nil
-        guard session.isComposing else { orderedCandidates = []; return }
+        guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
         var values = Array(session.candidates.prefix(30))
-        if let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
+        // A Nepali word taken up again keeps its own spelling first.
+        if !session.continuesNepali, let saved = savedSpellings[session.roman.lowercased()], let index = session.candidates.firstIndex(of: saved) {
             values.removeAll { $0 == saved }
             values.insert(session.candidates[index], at: 0)
         }
         orderedCandidates = values
+        addJoinedWord()
+    }
+
+    /// Letters typed right before a word may be a new word or the start of that one
+    /// (m before aile). The new word comes first; both read as one is the next choice.
+    private func addJoinedWord() {
+        guard let after = joinedWord?.after else { return }
+        joinedWord?.value = ""
+        var whole = InputSession()
+        whole.setLanguage(session.language)
+        guard whole.resume(before: "", after: after, typed: typedRoman[after] ?? ""), whole.append(session.roman),
+              let value = whole.candidates.first, !orderedCandidates.contains(value) else { return }
+        joinedWord?.value = value
+        let first = orderedCandidates.firstIndex { $0 != session.roman }
+        orderedCandidates.insert(value, at: first.map { $0 + 1 } ?? orderedCandidates.count)
     }
 
     private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
@@ -692,9 +714,11 @@ final class KeyboardViewController: UIInputViewController {
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
-        if value != session.roman { remember(session.roman, value: value) }
-        commit(value, adding: " ", keepContext: true)
-        automaticSpace = true
+        if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
+        if value != session.roman, !session.continuesNepali { remember(session.roman, value: value) }
+        let space = textFollowsWord ? "" : " "
+        commit(value, adding: space, keepContext: true)
+        automaticSpace = !space.isEmpty
         lastSpaceTap = 0
         shift = shift == .locked ? .locked : .automatic
         updateKeyboard()
@@ -791,30 +815,102 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// Replaces the word under the caret.
+    private func replaceCaretWord(with value: String) {
+        guard !literalField, let word = caretWord, value != word.text,
+              WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) == word else { updateKeyboard(); return }
+        let roman = caretRoman.isEmpty ? (word.isRoman ? word.text : WordAtCaret.romanize(word.text)) : caretRoman
+        removeText(before: word.before, after: word.after) { [weak self] removed in
+            guard let self else { return }
+            if removed { self.insertReplacement(value, roman: roman) }
+            self.updateKeyboard()
+        }
+    }
+    private func insertReplacement(_ value: String, roman: String) {
+        edit { editor.insertText(value) }
+        if value != roman, !roman.isEmpty, typedRoman.count < 400 { typedRoman[value] = roman }
+        session.reset()
+        automaticSpace = false
+    }
+
+    /// The word being typed and the one right after it become one word.
+    private func joinWords(_ after: String, as value: String) {
+        let before = session.roman
+        let roman = before + (typedRoman[after] ?? (after.allSatisfy(\.isASCII) ? after : WordAtCaret.romanize(after)))
+        releaseComposition()
+        removeText(before: before, after: after, settleFirst: true) { [weak self] removed in
+            guard let self else { return }
+            if removed { self.insertReplacement(value, roman: roman) }
+            self.updateKeyboard()
+        }
+    }
+
+    /// A letter typed against a finished word corrects that word: it is taken out of the
+    /// text and typed again with the new letter at the caret, so the suggestions are for all
+    /// of it. Returns false when the letter starts a new word.
+    private func correctTouchedWord(typing value: String) -> Bool {
+        guard !literalField, !session.isComposing, session.language != .english, editor.documentIdentifier != nil,
+              value.count == 1, value.allSatisfy({ $0.isASCII && $0.isLetter }), !editor.hasSelection else { return false }
+        let after = editor.contextAfter ?? ""
+        guard let word = TouchedWord(before: editor.contextBefore, after: after) else { return false }
+        if word.before.isEmpty {
+            if word.editable { joinedWord = (word.after, "") }
+            return false
+        }
+        guard word.editable else {
+            // Part of an email, a link or code: only the letter goes in.
+            edit { editor.insertText(value) }
+            return true
+        }
+        var corrected = session
+        corrected.reset()
+        guard corrected.resume(before: word.before, after: word.after, typed: typedRoman[word.text] ?? ""), corrected.append(value) else { return false }
+        let next = after.unicodeScalars.dropFirst(word.after.unicodeScalars.count).first
+        heldKeys = []
+        // Right after our own edit the host may still report the text from before it.
+        removeText(before: word.before, after: word.after, settleFirst: withinOwnEditGrace) { [weak self] removed in
+            guard let self else { return }
+            let held = self.heldKeys ?? []
+            self.heldKeys = nil
+            if removed {
+                self.session = corrected
+                self.textFollowsWord = next != nil && next != "\n"
+                self.compositionDocumentID = self.editor.documentIdentifier
+                self.compositionEditor = self.editor
+                self.refreshCandidates()
+                self.refreshMarked()
+            } else if !self.literalField {
+                self.type(value, asNewWord: true)
+            }
+            self.updateKeyboard()
+            held.forEach { $0() }
+        }
+        return true
+    }
+    /// True when the key waits for a word that is being taken up, or is dropped because a
+    /// suggestion is replacing one.
+    private func holdsKey(_ action: @escaping () -> Void) -> Bool {
+        guard replacingWord else { return false }
+        heldKeys?.append(action)
+        return true
+    }
+
+    /// Deletes the text on both sides of the caret.
     ///
     /// The proxy has no range replacement, removes Nepali letters in pieces, and
     /// for a few milliseconds after each edit reports a guess. So this deletes
     /// in batches of at most the number of characters left in the word, which
     /// cannot reach past it, waits until the host's text stops changing, and
     /// gives up if what is left is not this word.
-    private func replaceCaretWord(with value: String) {
-        guard !literalField, let word = caretWord, value != word.text,
-              WordAtCaret(contextBefore: editor.contextBefore, contextAfter: editor.contextAfter) == word else { updateKeyboard(); return }
-        let roman = caretRoman.isEmpty ? (word.isRoman ? word.text : WordAtCaret.romanize(word.text)) : caretRoman
+    private func removeText(before: String, after: String, settleFirst: Bool = false, then completion: @escaping (Bool) -> Void) {
         let document = editor.documentIdentifier
         let host = editor
-        let lead = Array((host.contextBefore ?? "").unicodeScalars.dropLast(word.before.unicodeScalars.count).suffix(12))
-        let scalars = Array(word.text.unicodeScalars)
+        let lead = Array((host.contextBefore ?? "").unicodeScalars.dropLast(before.unicodeScalars.count).suffix(12))
+        let scalars = Array((before + after).unicodeScalars)
         func stillOurs() -> Bool { editor === host && editor.documentIdentifier == document && !literalField }
         replacingWord = true
-        func finish(_ replaced: Bool) {
+        func finish(_ removed: Bool) {
             replacingWord = false
-            if replaced {
-                if value != roman, !roman.isEmpty, typedRoman.count < 400 { typedRoman[value] = roman }
-                session.reset()
-                automaticSpace = false
-            }
-            updateKeyboard()
+            completion(removed)
         }
         /// How much of the word is before the caret once the host settles.
         func settle(_ then: @escaping (Int) -> Void) {
@@ -833,18 +929,17 @@ final class KeyboardViewController: UIInputViewController {
             afterSettling(read)
         }
         func remove(_ left: Int) {
-            if left == 0 {
-                edit { host.insertText(value) }
-                finish(true)
-                return
-            }
+            if left == 0 { finish(true); return }
             let batch = String(String.UnicodeScalarView(scalars.prefix(left))).count
             edit { for _ in 0..<batch { host.deleteBackward() } }
             settle { $0 < left ? remove($0) : finish(false) }
         }
-        if word.after.isEmpty { remove(scalars.count); return }
-        edit { host.adjustTextPosition(byCharacterOffset: word.after.utf16.count) }
-        settle { $0 == scalars.count ? remove($0) : finish(false) }
+        func start() {
+            if after.isEmpty { remove(scalars.count); return }
+            edit { host.adjustTextPosition(byCharacterOffset: after.utf16.count) }
+            settle { $0 == scalars.count ? remove($0) : finish(false) }
+        }
+        if settleFirst { settle { $0 == before.unicodeScalars.count ? start() : finish(false) } } else { start() }
     }
     private func afterSettling(_ work: @escaping () -> Void) {
         Timer.scheduledTimer(withTimeInterval: 0.03, repeats: false) { _ in work() }
@@ -903,10 +998,16 @@ final class KeyboardViewController: UIInputViewController {
     private func refreshMarked() {
         let text = session.roman
         edit {
-            editor.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+            editor.setMarkedText(text, selectedRange: NSRange(location: session.romanBeforeCaret.utf16.count, length: 0))
             if text.isEmpty { editor.unmarkText() }
         }
-        if !text.isEmpty, editor.contextBefore?.hasSuffix(text) == true { contextShowsMark = true }
+        if !text.isEmpty, hostShowsWord { contextShowsMark = true }
+    }
+    /// The text before the caret ends in the word being typed, up to the caret in it.
+    private var hostShowsWord: Bool {
+        guard let context = editor.contextBefore else { return false }
+        // Some hosts put the caret after the marked word, whatever was asked.
+        return context.hasSuffix(session.romanBeforeCaret) || context.hasSuffix(session.roman)
     }
 
     /// Replaces the marked word and ends the composition. The boundary goes in
@@ -932,6 +1033,7 @@ final class KeyboardViewController: UIInputViewController {
         compositionDocumentID = nil
         compositionEditor = nil
         contextShowsMark = false
+        textFollowsWord = false
         refreshCandidates()
     }
 
@@ -961,7 +1063,7 @@ final class KeyboardViewController: UIInputViewController {
             forgetComposition()
             return
         }
-        if contextShowsMark, !withinOwnEditGrace, editor.contextBefore?.hasSuffix(session.roman) != true { releaseComposition() }
+        if contextShowsMark, !withinOwnEditGrace, !hostShowsWord { releaseComposition() }
     }
 
     /// Hosts also send these callbacks for our own edits, sometimes late. Only
@@ -971,7 +1073,7 @@ final class KeyboardViewController: UIInputViewController {
         refreshAppearance()
         if session.isComposing {
             let sameField = compositionEditor === editor && compositionDocumentID == editor.documentIdentifier
-            let showsWord = editor.contextBefore?.hasSuffix(session.roman) == true
+            let showsWord = hostShowsWord
             if !sameField || literalField { forgetComposition() }
             else if !showsWord, !withinOwnEditGrace { releaseComposition() }
         } else if !withinOwnEditGrace {
@@ -994,7 +1096,11 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Keys
 
     @objc private func typeKey(_ sender: NativeKeyButton) {
-        guard let title = sender.currentTitle, !replacingWord else { return }
+        guard let title = sender.currentTitle else { return }
+        type(title)
+    }
+    private func type(_ title: String, asNewWord: Bool = false) {
+        if holdsKey({ [weak self] in self?.type(title) }) { return }
         confirmOwnership()
         var value = title
         if automaticSpace {
@@ -1016,6 +1122,11 @@ final class KeyboardViewController: UIInputViewController {
             edit { editor.insertText(value) }
         } else if stop != nil {
             edit { editor.insertText(value) }
+        } else if session.tail > 0, !value.allSatisfy(\.isLetter) {
+            // Punctuation inside a corrected word finishes it.
+            commitAccepted(adding: value, keepContext: false)
+        } else if !asNewWord, correctTouchedWord(typing: value) {
+            // The word at the caret takes the letter.
         } else if !session.isComposing && editor.documentIdentifier == nil {
             // No document identity: literal typing avoids an unbound mark.
             edit { editor.insertText(value) }
@@ -1032,7 +1143,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func spaceKey(_ sender: UIButton) {
-        guard !replacingWord else { return }
+        if holdsKey({ [weak self] in self?.spaceKey(sender) }) { return }
         let now = ProcessInfo.processInfo.systemUptime
         if automaticSpace {
             // The suggestion already added this space.
@@ -1049,7 +1160,8 @@ final class KeyboardViewController: UIInputViewController {
             session.reset()
             lastSpaceTap = 0
         } else {
-            commitAccepted(adding: " ", keepContext: true)
+            // After a letter changed inside a word, Space accepts the word; its space is there.
+            commitAccepted(adding: session.tail > 0 && textFollowsWord ? "" : " ", keepContext: true)
             lastSpaceTap = now
         }
         if page != .letters { page = .letters }
@@ -1057,14 +1169,14 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func returnKey(_ sender: UIButton) {
-        guard !replacingWord else { return }
+        if holdsKey({ [weak self] in self?.returnKey(sender) }) { return }
         automaticSpace = false
         commitAccepted(adding: "\n", keepContext: false)
         updateKeyboard()
     }
 
     @objc private func deleteKey(_ sender: UIButton) {
-        guard !replacingWord else { return }
+        if holdsKey({ [weak self] in self?.deleteKey(sender) }) { return }
         automaticSpace = false
         confirmOwnership()
         if literalField && session.isComposing { forgetComposition() }
@@ -1073,6 +1185,7 @@ final class KeyboardViewController: UIInputViewController {
             refreshMarked()
             if !session.isComposing { endComposition() }
         } else {
+            releaseComposition() // the caret is at the start of a corrected word
             edit { editor.deleteBackward() }
         }
         updateKeyboard()
@@ -1103,6 +1216,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The language key steps through Nepali + EN, All Nepali and English, then back.
     @objc private func toggleLanguage(_ sender: UIButton) {
+        if holdsKey({ [weak self] in self?.toggleLanguage(sender) }) { return }
         guard !literalField else { return }
         commitAccepted(keepContext: false)
         switch session.language {

@@ -1,6 +1,7 @@
 pub mod core;
 pub mod dictionary;
 pub mod fallback;
+pub mod resume;
 pub mod translit;
 mod ffi;
 #[cfg(any(feature = "external-pack", feature = "external-model"))]
@@ -64,6 +65,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     .map_err(|e| e.to_string())?;
             json!(retain_choices(text(request, "old"), s, &choices))
         }
+        "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
         "session" => {
             let mut session: Session = request
                 .get("state")
@@ -84,6 +86,13 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 match text(&action, "op") {
                     "append" => accepted = Some(session.append(text(&action, "text"))),
                     "backspace" => accepted = Some(session.backspace()),
+                    "resume" => {
+                        accepted = Some(session.resume(
+                            text(&action, "before"),
+                            text(&action, "after"),
+                            text(&action, "typed"),
+                        ))
+                    }
                     "cycle" => session.cycle(action["delta"].as_i64().unwrap_or(1)),
                     "select" => accepted = Some(session.select(text(&action, "text"))),
                     "commit" => {
