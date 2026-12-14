@@ -60,6 +60,10 @@ jobs:
               - '!netlify.toml'
               - '!platforms/ios/**'
               - '!platforms/android/**'
+              - '!Sources/**'
+              - '!Tests/**'
+              - '!Package.swift'
+              - '!Package.resolved'
             # Not for the Mac: the engine and the code shared with other systems,
             # which the Linux jobs test.
             native-mac:
@@ -82,6 +86,10 @@ jobs:
               - '!platforms/ios/**'
               - '!platforms/android/**'
               - '!platforms/linux/**'
+              - '!Sources/**'
+              - '!Tests/**'
+              - '!Package.swift'
+              - '!Package.resolved'
             apple:
               - *unread
               - '!data/**'
