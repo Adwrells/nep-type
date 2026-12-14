@@ -1015,6 +1015,13 @@ pub fn candidates(input: &str) -> Vec<String> {
             list.insert(at, better);
         }
     }
+    // A k typed without its h before another consonant (lekna, kyal) also offers the half ख
+    // spelling, right after the first Nepali choice (see `aspiration`).
+    if let Some(at) = list.iter().position(|c| native(c)) {
+        let offers: Vec<String> = aspiration(&input.to_lowercase()).0.into_iter().filter(|w| !list[..=at].contains(w)).collect();
+        list.retain(|c| !offers.contains(c));
+        list.splice(at + 1..at + 1, offers);
+    }
     crate::verb_forms::offer(&input.to_lowercase(), &mut list);
     let mut list = unique(list.iter().map(|w| eyelash(w)));
     offer_persons(&input.to_lowercase(), &mut list);
@@ -1145,7 +1152,9 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     more_common(key, current, options)
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
+        .or_else(|| aspirated_first(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
+        .or_else(|| verb_stem_first(current, options))
 }
 /// The word in -ाइ or -ाई for a final "ai" first read as ै: kamai is कमाइ (earnings), not कमै.
 /// Nepali text splits such a word between its two spellings, so they are counted together
@@ -1244,6 +1253,223 @@ fn respelled(key: &str, current: &str) -> Option<String> {
             (word != current && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
         })
         .max_by_key(|w| d.frequency(w))
+}
+/// A letter people often type without its h before another consonant, the letter it is read
+/// as, the letter written with the h back, and the letters after which the h is not left out:
+/// lekna is लेख्न, but kshetra (क्ष) stays.
+struct Unaspirated {
+    roman: u8,
+    plain: char,
+    aspirated: char,
+    never_before: &'static [u8],
+}
+/// Only k so far (issue 127); ख्न, ख्छ, ख्य and ख्र are common, and the evidence below keeps
+/// रोक्नु, सक्छ and वाक्य as they are.
+static UNASPIRATED: [Unaspirated; 1] = [Unaspirated { roman: b'k', plain: 'क', aspirated: 'ख', never_before: b"hks" }];
+/// Letters after a half consonant that start a verb ending: लेख्न, लेख्छ, लेख्दै, लेख्यो,
+/// लेख्थ्यो, लेख्ला.
+const VERB_JOINS: [char; 6] = ['न', 'छ', 'द', 'य', 'थ', 'ल'];
+/// The half-ख verbs whose forms are bundled but have no trusted count (issue 127):
+/// चाख्नु and जोख्नु. पोख्नु is covered by its verb-stem evidence. Limiting the third tier
+/// to these stops names such as kyambraaiko from acquiring invented ख spellings.
+const REVIEWED_HALF_KHA_STEMS: [&str; 3] = ["पोख", "चाख", "जोख"];
+/// The spellings to offer for a key with an h left out, best first, and whether the first
+/// may go before the plain reading.
+type Aspirated = (Vec<String>, bool);
+/// The spellings a chat word with an h left out after k stands for: lekna is लेख्न, kyal is
+/// ख्याल, mukya is मुख्य. Each k before another consonant gets its h back, one at a time;
+/// a spelling of that key counts when it reads the k as a half ख and has the typed shape,
+/// and when Nepali text backs it: the word itself is common, it is a form of a common verb
+/// (लेख्छ, from लेख्नु), or the bundled lists have it and no plain reading of the letters is
+/// used at all (चाख्नु). The spelling lists also hold h-less misspellings (लेक्न, सख्न),
+/// so being listed is never evidence on its own. It may go first only when no plain reading
+/// is common (sakcha stays सक्छ, thakyo थाक्यो).
+fn aspiration(key: &str) -> Aspirated {
+    if key.len() <= fallback::SHORT_INPUT || key.len() > fallback::MAX_LETTERS || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Default::default();
+    }
+    static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Aspirated>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(key) {
+        return hit.clone();
+    }
+    let result = read_aspiration(key);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 4096 {
+        cache.clear();
+    }
+    cache.insert(key.to_string(), result.clone());
+    result
+}
+/// The place in `word` of its `n`th letter of the same class as `letter` (क and ख).
+fn nth_of_class(word: &[char], letter: char, n: usize) -> Option<usize> {
+    let class = shape(&letter.to_string());
+    word.iter().enumerate().filter(|(_, c)| shape(&c.to_string()) == class).nth(n).map(|(i, _)| i)
+}
+/// How often the verb whose stem ends at `at` in `word` is used, and in how many forms, when
+/// `word` is a form of it: लेख्यो and लेख्नुपर्छ are forms of लेख्नु; मुख्य and सख्त are not.
+fn verb_at(word: &[char], at: usize) -> (u32, usize) {
+    let joined = word.get(at + 1) == Some(&'्') && word.get(at + 2).is_some_and(|c| VERB_JOINS.contains(c));
+    if !joined {
+        return (0, 0);
+    }
+    let d = Dictionaries::shared();
+    let stem: String = word[..=at].iter().collect();
+    // A one-letter stem is a consonant, not a verb: खेर and खे must not pass for forms of ख.
+    if stem.chars().count() < 2 {
+        return (0, 0);
+    }
+    let counts: Vec<u32> = CONSONANT_STEM_ENDINGS.iter().map(|e| d.frequency(&format!("{stem}{e}"))).collect();
+    (counts.iter().sum(), counts.iter().filter(|n| **n > 0).count())
+}
+/// Whether the half-ख at `at` belongs to a verb whose bundled forms have no trusted count.
+fn reviewed_half_kha_stem(word: &[char], at: usize) -> bool {
+    let stem: String = word[..=at].iter().collect();
+    REVIEWED_HALF_KHA_STEMS.contains(&stem.as_str())
+}
+/// The verb-stem evidence at the first क/ख whose root is used: how often the stem's own
+/// forms are used, in how many forms, whether it is a reviewed root, and whether the word
+/// keeps the stem's half form (राख्नु) rather than a vowel (राखिदिनु) or a wrong च (राख्च).
+fn verb_stem(word: &str) -> Option<(u32, usize, bool, bool)> {
+    let chars: Vec<char> = word.chars().collect();
+    let d = Dictionaries::shared();
+    for at in 0..chars.len() {
+        if !matches!(chars[at], 'क' | 'ख') {
+            continue;
+        }
+        let stem: String = chars[..=at].iter().collect();
+        if stem.chars().count() < 2 {
+            continue;
+        }
+        let counts: Vec<u32> = CONSONANT_STEM_ENDINGS.iter().map(|e| d.frequency(&format!("{stem}{e}"))).collect();
+        let evidence = counts.iter().sum();
+        let reviewed = REVIEWED_HALF_KHA_STEMS.contains(&stem.as_str());
+        if evidence == 0 && !reviewed {
+            continue;
+        }
+        let joined = chars.get(at + 1) == Some(&'्') && chars.get(at + 2).is_some_and(|c| VERB_JOINS.contains(c));
+        return Some((evidence, counts.iter().filter(|n| **n > 0).count(), reviewed, joined));
+    }
+    None
+}
+/// The spelling with the part-2 differences folded: the sign ा and च/छ. This keeps the
+/// rule from touching unrelated shape-equal words (सुख्यो vs सुक्यो, बनाऊ vs बनाउ).
+fn verb_spelling(word: &str) -> String {
+    word.replace('ा', "").replace('च', "छ")
+}
+/// A rare full-kh verb form that a short-अ or च reading currently beats: prefer the reading
+/// with the verb stem's evidence (issue 127, part 2). It only acts when the current first
+/// spelling is rare and the two readings differ only in the part-2 vowel or ending.
+fn verb_stem_first(current: &str, options: &[String]) -> Option<String> {
+    let d = Dictionaries::shared();
+    if d.frequency(current) >= fallback::WEIGHTS.min_count {
+        return None;
+    }
+    let (current_evidence, _, _, current_joined) = verb_stem(current).unwrap_or((0, 0, false, false));
+    let target = verb_spelling(current);
+    let mut best: Option<(u32, String)> = None;
+    for option in options {
+        if option == current || !native(option) || verb_spelling(option) != target {
+            continue;
+        }
+        let Some((evidence, forms, reviewed, joined)) = verb_stem(option) else { continue };
+        let better = (joined && !current_joined)
+            || (reviewed && current_evidence == 0)
+            || (evidence >= VERB_EVIDENCE && forms >= 2 && evidence > current_evidence);
+        if better && best.as_ref().is_none_or(|(e, _)| evidence > *e) {
+            best = Some((evidence, option.clone()));
+        }
+    }
+    best.map(|(_, word)| word)
+}
+fn read_aspiration(key: &str) -> Aspirated {
+    let d = Dictionaries::shared();
+    if d.common.contains(key) || d.english_common(key) {
+        return Default::default();
+    }
+    let letters = key.as_bytes();
+    let slots: Vec<(usize, &Unaspirated)> = (0..letters.len() - 1)
+        .filter_map(|i| {
+            let pair = UNASPIRATED.iter().find(|p| p.roman == letters[i])?;
+            let next = letters[i + 1];
+            // ck is one k (jackpot).
+            let open = !b"aeiou".contains(&next) && !pair.never_before.contains(&next) && (i == 0 || letters[i - 1] != b'c');
+            open.then_some((i, pair))
+        })
+        .take(3)
+        .collect();
+    if slots.is_empty() {
+        return Default::default();
+    }
+    let min = fallback::WEIGHTS.min_count;
+    let typed = shape(&phonetic(key));
+    // The plain readings of the letters: the first suggestions and the trusted words.
+    let rivals: Vec<Vec<char>> = base(key)
+        .into_iter()
+        .filter(|w| native(w))
+        .take(6)
+        .chain(fallback::trusted(key, 10).into_iter().map(|(_, w, _)| w))
+        .filter(|w| shape(w) == typed)
+        .map(|w| w.chars().collect())
+        .collect();
+    let mut found: Vec<(u8, u32, String)> = Vec::new();
+    let mut strong = false;
+    for (i, pair) in slots {
+        // The k is the `n`th letter of its class in every spelling of this shape.
+        let n = phonetic(&key[..i]).chars().filter(|c| shape(&c.to_string()) == shape(&pair.plain.to_string())).count();
+        let verb = |word: &[char]| nth_of_class(word, pair.plain, n).map_or((0, 0), |at| verb_at(word, at));
+        let plain_here: Vec<&Vec<char>> = rivals.iter().filter(|r| nth_of_class(r, pair.plain, n).is_none_or(|at| r[at] != pair.aspirated)).collect();
+        let quiet = plain_here.iter().all(|r| d.frequency(&r.iter().collect::<String>()) == 0 && verb(r.as_slice()).0 == 0);
+        strong |= plain_here.iter().any(|r| d.frequency(&r.iter().collect::<String>()) >= min || verb(r.as_slice()).0 >= VERB_EVIDENCE);
+        let respelled = format!("{}h{}", &key[..=i], &key[i + 1..]);
+        let listed_here = d.intentional(&respelled);
+        for spelling in listed(&respelled).into_iter().filter(|w| native(w)) {
+            // NepType writes the everyday spelling (जनसंख्या, not जनसङ्ख्या).
+            let plain = everyday(&spelling);
+            let word = if plain != spelling && (d.frequency(&plain) >= min || d.spelled(&plain)) { plain } else { spelling };
+            let chars: Vec<char> = word.chars().collect();
+            let Some(at) = nth_of_class(&chars, pair.plain, n) else { continue };
+            if chars[at] != pair.aspirated
+                || chars.get(at + 1) != Some(&'्')
+                || shape(&word) != typed
+                || !fallback::respects_typing(&respelled, &word)
+                || crate::dictionary::non_nepali(&word)
+            {
+                continue;
+            }
+            let count = d.frequency(&word).max(fallback::stem_count(&word));
+            let (evidence, forms) = verb_at(&chars, at);
+            let tier = if count >= min {
+                Some((0, count))
+            } else if evidence >= VERB_EVIDENCE && forms >= 2 {
+                Some((1, evidence))
+            } else if quiet && reviewed_half_kha_stem(&chars, at) && (d.spelled(&word) || listed_here.contains(&word)) {
+                Some((2, 0))
+            } else {
+                None
+            };
+            if let Some((tier, weight)) = tier.filter(|_| found.iter().all(|(_, _, w)| *w != word)) {
+                found.push((tier, weight, word));
+            }
+        }
+    }
+    // A listed spelling with no use of its own is only for letters nothing else explains.
+    if found.iter().any(|(tier, _, _)| *tier < 2) {
+        found.retain(|(tier, _, _)| *tier < 2);
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    let offers: Vec<String> = found.into_iter().take(3).map(|(_, _, w)| w).collect();
+    let first = !offers.is_empty() && !strong && !d.lexicon.contains_key(key) && english_spelling(key).is_none();
+    (offers, first)
+}
+/// The half ख spelling that goes first in place of `current` for a k typed without its h
+/// (lekna is लेख्न), when `current` is no word Nepali text uses (see `aspiration`).
+fn aspirated_first(key: &str, current: &str) -> Option<String> {
+    if Dictionaries::shared().frequency(current) >= fallback::WEIGHTS.min_count {
+        return None;
+    }
+    let (offers, first) = aspiration(key);
+    offers.into_iter().next().filter(|w| first && w != current)
 }
 /// A suggestion at least five times as common as `current` that spells the same word
 /// (see `shape`), from the first five suggestions: हाल for हल, वा for व, थिइन् for थिईन.
