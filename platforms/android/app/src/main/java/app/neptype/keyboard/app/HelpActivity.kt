@@ -104,7 +104,7 @@ class HelpActivity : Activity() {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml"))) }
         })
         addSwitch("Share anonymous usage analytics", analytics.isEnabled) { analytics.isEnabled = it }
-        add(label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing and how often the app stopped unexpectedly, with a random installation ID. Your typed text, suggestions and clipboard contents are never sent. The keyboard in other apps never uses the internet. Turn this off to stop collecting usage events.", 12f))
+        add(label("PostHog counts app opens, typing-pad actions, keyboard setup steps, coarse conversion timing, how often the app stopped unexpectedly and which days you used the keyboard, with a random installation ID. Your typed text, suggestions and clipboard contents are never sent. The keyboard itself never uses the internet, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events.", 12f))
 
         val root = FrameLayout(this).apply { setBackgroundColor(Graphite.background) }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
