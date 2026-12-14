@@ -36,6 +36,19 @@ fn an_h_left_out_as_it_is_said() {
 }
 
 #[test]
+fn a_whole_word_with_its_h_left_out_offers_the_full_word() {
+    for (typed, word, read) in [("baini", "बहिनी", "बैनी"), ("pailo", "पहिलो", "पाइलो"), ("kaile", "कहिले", "कैले")] {
+        let choices = core::candidates(typed);
+        assert_eq!(choices[0], word, "{typed}: {choices:?}");
+        assert!(choices.iter().any(|c| c == read) && choices.iter().any(|c| c == typed), "{typed}: {choices:?}");
+    }
+    // A common word read from the letters themselves stays first.
+    for (typed, word) in [("paila", "पाइला"), ("mailo", "मैलो"), ("bhailo", "भैलो")] {
+        assert_eq!(core::candidates(typed)[0], word, "{typed}");
+    }
+}
+
+#[test]
 fn one_spelling_of_a_word_but_both_of_two_words() {
     assert_eq!(completions("tapa", 0), ["तपाईं"]);
     has("sakin", "सकिनँ");
