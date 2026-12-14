@@ -1926,6 +1926,12 @@ pub struct FullStop {
     #[serde(rename = "replacesSpace")]
     pub replaces_space: bool,
 }
+impl FullStop {
+    /// Both marks, the written one first.
+    pub fn choices(&self) -> [&'static str; 2] {
+        if self.mark == "।" { ["।", "."] } else { [".", "।"] }
+    }
+}
 /// Whether `text` ends in a Devanagari letter or sign. A digit does not count (३.५ is a number).
 fn ends_nepali_word(text: &str) -> bool {
     text.chars().next_back().is_some_and(|c| matches!(c, '\u{0900}'..='\u{0963}' | '\u{0970}'..='\u{097f}'))

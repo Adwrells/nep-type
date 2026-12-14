@@ -38,6 +38,7 @@ class Engine {
     NEPTYPE_FUNCTION(engine_document)
     NEPTYPE_FUNCTION(engine_touched_word)
     NEPTYPE_FUNCTION(engine_continued_candidates)
+    NEPTYPE_FUNCTION(engine_full_stop)
     NEPTYPE_FUNCTION(engine_set_preferences)
     NEPTYPE_FUNCTION(result_output)
     NEPTYPE_FUNCTION(result_token)
@@ -102,6 +103,7 @@ public:
             NEPTYPE_BIND(engine_document)
             NEPTYPE_BIND(engine_touched_word)
             NEPTYPE_BIND(engine_continued_candidates)
+            NEPTYPE_BIND(engine_full_stop)
             NEPTYPE_BIND(engine_set_preferences)
             NEPTYPE_BIND(result_output)
             NEPTYPE_BIND(result_token)
@@ -139,6 +141,12 @@ public:
                                                   const std::string& roman, int32_t mode) {
         validate(word); validate(spelled); validate(roman);
         return read(engine_continued_candidates_(word.c_str(), spelled.c_str(), roman.c_str(), mode)).candidates;
+    }
+    /* No candidates where a full stop after before stays an ordinary one. */
+    Document full_stop(const std::string& before, int32_t mode) {
+        validate(before);
+        auto* found = engine_full_stop_(before.c_str(), mode);
+        return found ? read(found) : Document{};
     }
     Document document(const std::string& source, int32_t mode, int32_t caret, const char* choice=nullptr) {
         validate(source);

@@ -1,5 +1,5 @@
 //! JSON-lines host adapter. The Linux IBus transport uses this same Rust core.
-use neptype_engine::{core::Session, resume};
+use neptype_engine::{core::{full_stop, Session}, resume};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -53,6 +53,10 @@ fn main() {
                                 json!({"before":w.before,"after":w.after,"editable":w.editable,"roman":roman,"tail":tail})
                             }))
                             .unwrap_or(Value::Null);
+                    }
+                    "full_stop" => {
+                        response["result"] = full_stop(r["before"].as_str().unwrap_or(""), s.mode)
+                            .map_or(Value::Null, |stop| json!({"choices":stop.choices(),"replacesSpace":stop.replaces_space}));
                     }
                     "continued" => {
                         let text = |key: &str| r[key].as_str().unwrap_or("");

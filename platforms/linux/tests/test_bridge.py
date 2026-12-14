@@ -265,7 +265,9 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(p.process(ord(' '),0))
             p.look('me@gm','il.com'); deliver()
             self.assertFalse(p.process(ord('a'),0))
-            p.look('ma ',''); deliver(); self.assertIsNone(p.touched)
+            p.look('ma ',''); deliver(); self.assertIsNone(p.touched); self.assertIsNone(p.stop)
+            p.look('घर ',''); deliver(); self.assertEqual(p.stop,{'choices':['।','.'],'replacesSpace':True})
+            p.look('डा',''); deliver(); self.assertEqual(p.stop,{'choices':['.','।'],'replacesSpace':False})
         finally: p.close()
     @unittest.skipUnless(os.environ.get('NEPTYPE_TEST_CORE'), 'No core binary provided')
     def test_live_core_explicit_candidate(self):

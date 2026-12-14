@@ -83,10 +83,11 @@ struct State {
     ComPtr<ITfSource> source;
     DWORD edit_sink_cookie = TF_INVALID_COOKIE;
     bool terminated = false, disabled = false, editing = false, retired = false, literal_tail = false;
+    std::optional<StopChoice> stop; // । and . are on screen for the full stop just written
     bool text_follows = false; // more text on the line after the word being typed or joined
     void reset() {
         adapter = CandidateAdapter(next_session.fetch_add(1));
-        policy.reset(); text_follows = false;
+        policy.reset(); text_follows = false; stop.reset();
         terminated = false;
     }
 };
@@ -198,6 +199,8 @@ public:
         auto found = states_.find(context);
         if (found == states_.end() || found->second->editing) return S_OK;
         auto state = found->second;
+        // The caret or the text may have moved away from the full stop just written.
+        if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
         if (state->host.active() && (!state->host.can_edit(cookie) || !allows_conversion(context, cookie))) {
             // Mouse selection or an external edit invalidates candidate UI
             // immediately, before another key can select an obsolete choice.
@@ -215,7 +218,8 @@ public:
         // Testing never edits, creates a context, calls the engine or changes
         // candidate/mode state. Field/ownership checks happen under a cookie.
         const bool tail = found != states_.end() && found->second->literal_tail;
-        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail;
+        const bool stop = found != states_.end() && found->second->stop;
+        *eaten = value.mode() || (mode_ != 1 && value.text) || composing || tail || stop;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM flags, BOOL* eaten) override {
@@ -236,6 +240,24 @@ public:
                     // Preserve the text in place; never follow a moved range.
                     if (!state->host.finish(cookie)) { state->disabled = true; return E_FAIL; }
                     state->reset(); window_.hide();
+                }
+                if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+                if (state->stop) {
+                    // Any key but the ones that choose closes । and . and does what it always does.
+                    const auto stop = *state->stop;
+                    state->stop.reset(); window_.hide();
+                    const bool other = !value.shortcut() && (key == VK_UP || key == VK_DOWN);
+                    if (other || (value.choice() >= 0 && value.choice() < static_cast<int>(stop.marks.size()))) {
+                        auto next = stop;
+                        next.written = other ? 1 - stop.written : static_cast<std::size_t>(value.choice());
+                        consumed = true;
+                        if (next.written == stop.written || write_stop(*state, cookie, stop.mark(), next.mark())) show_stop(*state, cookie, next);
+                        return S_OK;
+                    }
+                    if (!value.shortcut() && key == VK_ESCAPE) { consumed = true; return S_OK; }
+                    // More than one full stop is an ellipsis. Put back what was typed.
+                    if (value.text == u'.' && stop.mark() != u".") write_stop(*state, cookie, stop.mark(), stop.typed());
+                    if (state->disabled) return E_FAIL;
                 }
                 auto& composition = state->adapter.composition();
                 const bool composing = !composition.original().empty();
@@ -270,6 +292,14 @@ public:
                     const bool add = space && !((tail > 0 || joined) && state->text_follows);
                     return state->policy.choose(index, add, passes);
                 };
+                if (!composing && value.text == u'.') {
+                    if (const auto stop = full_stop(*state, cookie)) {
+                        if (write_stop(*state, cookie, stop->replaced_space ? u" " : u"", stop->mark())) {
+                            consumed = true; show_stop(*state, cookie, *stop); return S_OK;
+                        }
+                        if (state->disabled) { consumed = true; return E_FAIL; }
+                    }
+                }
                 if (composing && value.choice() >= 0) {
                     const auto total = state->adapter.candidates().size();
                     const auto index = window_.choice_for_row(total, static_cast<std::size_t>(value.choice()));
@@ -416,6 +446,32 @@ private:
             }
             return word;
         } catch (...) { return std::nullopt; } // then the letter starts a new word
+    }
+    // The mark for a full stop typed at the caret, when it follows a finished Nepali word.
+    std::optional<StopChoice> full_stop(State& state, TfEditCookie cookie) {
+        try {
+            std::u16string before, after;
+            if (!state.host.around(cookie, before, after)) return std::nullopt;
+            return keyboard_full_stop(*engine_, before, mode_);
+        } catch (...) { return std::nullopt; } // then it stays a full stop
+    }
+    // False with the text as it was, or with the context disabled after a failed edit.
+    bool write_stop(State& state, TfEditCookie cookie, const std::u16string& old, const std::u16string& value) {
+        const bool written = state.host.replace(cookie, old, value);
+        if (!written) {
+            state.host.finish(cookie);
+            if (state.host.mutation_attempted() || !state.host.usable()) state.disabled = true;
+        }
+        state.terminated = false; // this composition was ours to end
+        return written;
+    }
+    static bool at_stop(const State& state, TfEditCookie cookie) {
+        std::u16string before, after;
+        return state.host.around(cookie, before, after) && !before.empty() && before.substr(before.size() - 1) == state.stop->mark();
+    }
+    void show_stop(State& state, TfEditCookie cookie, const StopChoice& stop) {
+        state.stop = stop;
+        window_.show(state.context.get(), cookie, stop.marks, stop.written, mode_, L"↑/↓: choose  ·  Esc: close");
     }
     void remember(const std::u16string& roman, std::u16string word) {
         if (!word.empty() && word.back() == u' ') word.pop_back();

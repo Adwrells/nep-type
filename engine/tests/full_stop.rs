@@ -97,3 +97,9 @@ fn both_marks_are_offered_after_a_nepali_word() {
     }
     assert!(core::full_stop_choices("घर।", 1).is_empty());
 }
+
+#[test]
+fn the_written_mark_comes_first() {
+    assert_eq!(core::full_stop("घर ", 0).unwrap().choices(), ["।", "."]);
+    assert_eq!(core::full_stop("डा", 0).unwrap().choices(), [".", "।"]);
+}

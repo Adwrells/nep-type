@@ -51,6 +51,14 @@ class NepTypeEngine(IBus.Engine):
         self.took_word = True
         return True
 
+    def replace_before(self, count, text):
+        """Write text in place of the count characters before the caret, where the host allows it."""
+        surrounding = getattr(getattr(IBus, "Capabilite", None), "SURROUNDING_TEXT", 0)
+        if not surrounding or not getattr(self, "client_capabilities", 0) & surrounding: return False
+        if count: self.delete_surrounding_text(-count, count)
+        self.commit(text)
+        return True
+
     def _mode_property(self):
         label = {"nepali": "नेपाली", "english": "English", "allNepali": "सबै ने"}[self.language]
         tooltip = ("Finish or cancel the current word before switching language."
@@ -146,7 +154,7 @@ class NepTypeEngine(IBus.Engine):
         for index, value in enumerate(options):
             table.append_candidate(IBus.Text.new_from_string(value))
             # These are descriptive labels, not numeric key shortcuts.
-            label = "Original" if index == 0 else "Choice"
+            label = "Original" if index == 0 and options[0] not in ("।", ".") else "Choice"
             table.append_label(IBus.Text.new_from_string(label))
         self.update_lookup_table(table, True)
 

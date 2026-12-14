@@ -8,19 +8,26 @@ enum SharedPanel {
     /// `selected` is the word now shown in the text. The panel keeps its own
     /// highlight, so it must be moved to match after every update.
     nonisolated(unsafe) private static var expanded = false
+    /// Counts every show and hide, so a timed list never closes a newer one.
+    nonisolated(unsafe) private static var generation = 0
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
-    static func show(_ words: [String], selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "") {
+    /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
+    static func show(_ words: [String], selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, for seconds: Double? = nil) {
         DispatchQueue.main.async {
+            generation &+= 1
             guard let panel = instance else { return }
             if expanded != SharedPanel.expanded {
                 SharedPanel.expanded = expanded
                 panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
             }
-            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode) }
+            MainActor.assumeIsolated { KeyHintStrip.shared.setMore(hidden: hidden, expanded: expanded, mode: mode, hint: hint) }
             panel.setCandidateData(words)
             panel.show(kIMKLocateCandidatesBelowHint)
             if let selected, let index = words.firstIndex(of: selected) { highlight(index, of: words, in: panel) }
             MainActor.assumeIsolated { KeyHintStrip.shared.place(near: panel.candidateFrame()) }
+            guard let seconds else { return }
+            let shown = generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if generation == shown { hide() } }
         }
     }
     /// Moves the panel's highlight from the first word, where a reload puts it, to `index`.
@@ -38,6 +45,7 @@ enum SharedPanel {
     }
     static func hide() {
         DispatchQueue.main.async {
+            generation &+= 1
             instance?.hide()
             MainActor.assumeIsolated { KeyHintStrip.shared.hide() }
         }
@@ -50,6 +58,7 @@ enum SharedPanel {
 @MainActor
 final class KeyHintStrip {
     static let shared = KeyHintStrip()
+    nonisolated static let stopText = "Tab: । or ."
     nonisolated static let text = "Tab next  ·  ⇧Tab back  ·  Space pick  ·  Esc keep Roman"
     private let window: NSPanel
     private let label: NSTextField
@@ -87,9 +96,9 @@ final class KeyHintStrip {
     }
 
     /// Adds "↓ all N more" when the row leaves suggestions out, or "↑ fewer" when all are shown.
-    func setMore(hidden: Int, expanded: Bool, mode: String = "") {
+    func setMore(hidden: Int, expanded: Bool, mode: String = "", hint: String? = nil) {
         flashGeneration &+= 1
-        setText(KeyHintStrip.text(hidden: hidden, expanded: expanded, mode: mode))
+        setText(hint ?? KeyHintStrip.text(hidden: hidden, expanded: expanded, mode: mode))
     }
 
     private func setText(_ value: String) {
@@ -327,6 +336,16 @@ class NepTypeInputController: IMKInputController {
     private var joined: (after: String, value: String, selected: Bool)?
     /// Roman typed for words committed by this controller. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
+    /// The full stop just written after a finished word. Tab swaps । and . while the two are shown.
+    private struct Stop {
+        let marks: [String]
+        var written = 0
+        let typed: String // what the mark replaced, with the full stop as typed
+        let caret: Int
+        var shownAt = ProcessInfo.processInfo.systemUptime
+    }
+    private var stop: Stop?
+    private static let stopSeconds = 5.0
 
     private func clientID(_ sender: Any?) -> String? {
         guard let client = sender as? IMKTextInput,
@@ -402,14 +421,74 @@ class NepTypeInputController: IMKInputController {
         let whole = session.roman + after
         if let original = session.cancel() { client.insertText(original, replacementRange: replacement) }
         guard start != NSNotFound else { return }
-        let range = NSRange(location: start, length: whole.utf16.count)
-        guard NSMaxRange(range) <= client.length(), client.attributedSubstring(from: range)?.string == whole else { return }
+        _ = replace(whole, at: start, with: value, in: client)
+    }
+
+    /// Writes `value` over `old`, which must be the text at `start`. False, with the text as
+    /// it was, where the text is different or the app does not allow it.
+    private func replace(_ old: String, at start: Int, with value: String, in client: IMKTextInput) -> Bool {
+        let range = NSRange(location: start, length: old.utf16.count)
+        guard start >= 0, NSMaxRange(range) <= client.length(), client.attributedSubstring(from: range)?.string == old else { return false }
         client.setMarkedText(value, selectionRange: NSRange(location: value.utf16.count, length: 0), replacementRange: range)
-        if client.markedRange().location == start {
-            client.insertText(value, replacementRange: replacement)
-        } else {
+        guard client.markedRange().location == start else {
             client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: replacement)
+            return false
         }
+        client.insertText(value, replacementRange: replacement)
+        return true
+    }
+
+    /// A full stop typed after a finished Nepali word. The engine decides the mark: । after a
+    /// word, . after a short form such as डा. Both are then shown, and Tab swaps them.
+    private func writeStop(in client: IMKTextInput) -> Bool {
+        let caret = client.selectedRange()
+        guard session.language != .english, !session.inCode, caret.location != NSNotFound, caret.length == 0,
+              caret.location > 0, caret.location <= client.length() else { return false }
+        let start = max(0, caret.location - 64)
+        guard let before = client.attributedSubstring(from: NSRange(location: start, length: caret.location - start))?.string,
+              before.utf16.count == caret.location - start,
+              let mark = Transliterator().fullStop(after: before, language: session.language) else { return false }
+        if mark.replacesSpace {
+            guard replace(" ", at: caret.location - 1, with: mark.mark, in: client) else { return false }
+        } else {
+            client.insertText(mark.mark, replacementRange: replacement)
+        }
+        let marks = Transliterator().fullStopChoices(after: String(before.dropLast(mark.replacesSpace ? 1 : 0)) + mark.mark, language: session.language)
+        // The sentence ends here, unless this is a short form.
+        if mark.mark != "." { session.reset() }
+        stop = Stop(marks: marks, typed: mark.replacesSpace ? " ." : ".", caret: caret.location + (mark.replacesSpace ? 0 : 1))
+        showStop()
+        return true
+    }
+
+    private func showStop() {
+        guard let stop else { return }
+        SharedPanel.show(stop.marks, selected: stop.marks[stop.written], hint: KeyHintStrip.stopText, for: Self.stopSeconds)
+    }
+
+    /// Handles the key after a full stop while । and . are shown. Any key but Tab and Esc
+    /// closes them and then does what it always does.
+    private func keyAfterStop(_ event: NSEvent, in client: IMKTextInput) -> Bool {
+        guard var current = stop else { return false }
+        stop = nil
+        SharedPanel.hide()
+        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              ProcessInfo.processInfo.systemUptime - current.shownAt < Self.stopSeconds,
+              client.selectedRange() == NSRange(location: current.caret, length: 0) else { return false }
+        let mark = current.marks[current.written]
+        if event.keyCode == 48 {
+            current.written = (current.written + 1) % current.marks.count
+            guard replace(mark, at: current.caret - 1, with: current.marks[current.written], in: client) else { return true }
+            current.shownAt = ProcessInfo.processInfo.systemUptime
+            stop = current
+            showStop()
+            return true
+        }
+        if event.characters == ".", mark != "." {
+            // More than one full stop is an ellipsis. Put back what was typed.
+            _ = replace(mark, at: current.caret - 1, with: current.typed, in: client)
+        }
+        return event.keyCode == 53
     }
 
     /// A letter typed against a finished word corrects that word: all of it is marked again
@@ -587,6 +666,7 @@ class NepTypeInputController: IMKInputController {
             guard !session.isComposing else { return }
         }
         session.setLanguage(language)
+        stop = nil
         NepaliModePreference.shared.mode = language
         rememberMode(for: currentClient)
         SharedPanel.hide()
@@ -650,14 +730,15 @@ class NepTypeInputController: IMKInputController {
     /// Corrects letters inside words of a small document, through the real key handling.
     func checkWordCorrection() -> Bool {
         func result(_ text: String, _ caret: Int, _ keys: String, ignoring: Bool = false) -> String {
-            session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]
+            session.reset(); activationBlocked = false; session.setLanguage(.nepali); compositionOwner.clear(); typedRoman = [:]; stop = nil
             let document = DocumentProbe(text, caret: caret)
             document.ignoresReplacement = ignoring
             for key in keys {
-                let code: UInt16 = key == ">" ? 48 : key == "<" ? 51 : key == " " ? 49 : 0
+                if key == "^" { document.caret.location = 0; continue } // a click at the start
+                let code: UInt16 = key == ">" ? 48 : key == "!" ? 53 : key == "<" ? 51 : key == " " ? 49 : 0
                 let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                                             characters: String(key), charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: code)!
-                if !handle(event, client: document), key != "<", key != ">" { document.insertText(String(key), replacementRange: replacement) }
+                                             characters: key == ">" ? "\t" : String(key), charactersIgnoringModifiers: String(key), isARepeat: false, keyCode: code)!
+                if !handle(event, client: document), !"<>!".contains(key) { document.insertText(String(key), replacementRange: replacement) }
             }
             let composing = session.isComposing
             _ = session.cancel(); compositionOwner.clear()
@@ -670,7 +751,14 @@ class NepTypeInputController: IMKInputController {
             (result("me@gmil.com", 5, "a"), "me@gmail.com"), (result("ma ", 3, "ma "), "ma म "),
             (result("ghar", 0, "ma "), "म ghar"), (result("aile gare", 0, "m"), "maile gare|"),
             (result("aile gare", 0, "m>"), "maile gare|"), (result("aile gare", 0, "m> "), "मैले gare"), (result("ma aile", 3, "m> "), "ma मैले "),
-            (result("aile", 0, "m><"), "maile|"), (result("aile", 0, "m> ", ignoring: true), "m aile"), (result("male", 1, "i<<<"), "ale|"), (result("mail", 4, "ma ", ignoring: true), "mailम ")
+            (result("aile", 0, "m><"), "maile|"), (result("aile", 0, "m> ", ignoring: true), "m aile"), (result("male", 1, "i<<<"), "ale|"), (result("mail", 4, "ma ", ignoring: true), "mailम "),
+            // A full stop after a finished word: । first, Tab swaps it with . and back.
+            (result("घर", 2, "."), "घर।"), (result("", 0, "ghar ."), "घर।"), (result("घर", 2, ".>"), "घर."), (result("घर", 2, ".>>"), "घर।"),
+            (result("", 0, "ghar . ma "), "घर। म "), (result("घर गयो", 2, ".>"), "घर. गयो"), (result("डा", 2, ". ram "), "डा. राम "), (result("डा ", 3, ".>"), "डा।"),
+            (result("घर", 2, ".!>"), "घर।"), (result("घर", 2, ". >"), "घर। "), (result("म। घर", 5, ".^>"), "म। घर।"),
+            (result("घर", 2, "..."), "घर...|"), (result("घर ", 3, "... "), "घर ... "), (result("घर", 2, ".>."), "घर..|"),
+            (result("घर ", 3, ".", ignoring: true), "घर .|"), (result("घर", 2, ".>", ignoring: true), "घर।"),
+            (result("", 0, "`ghar ."), "`ghar .|"), (result("ok ", 3, "."), "ok .|"), (result("३", 1, "."), "३.|")
         ]
         for (got, want) in checks where got != want { print("Word correction: got \(got), want \(want)") }
         return checks.allSatisfy { $0.0 == $0.1 }
@@ -711,6 +799,7 @@ class NepTypeInputController: IMKInputController {
         if !session.isComposing, let lastEventClient, lastEventClient !== eventClient {
             // Do not carry context or an open literal span to another proxy.
             session.reset()
+            stop = nil
         }
         lastEventClient = eventClient
     }
@@ -788,6 +877,7 @@ class NepTypeInputController: IMKInputController {
             }
         }
         session.reset()
+        stop = nil
         lastEventClient = nil
     }
 
@@ -841,6 +931,7 @@ class NepTypeInputController: IMKInputController {
         }
         let eventClient = sender as AnyObject
         prepareEventClient(eventClient)
+        if let client = sender as? IMKTextInput, keyAfterStop(event, in: client) { return true }
         let mods = event.modifierFlags.intersection([.command, .control, .option])
         // An explicit language toggle is handled before passing shortcuts to the host.
         // Commit first: changing language must never silently discard marked text.
@@ -904,6 +995,7 @@ class NepTypeInputController: IMKInputController {
             textFollowsWord = false
             joined = nil
             if let client = sender as? IMKTextInput {
+                if text == ".", writeStop(in: client) { return true }
                 switch correctTouchedWord(typing: text, in: client) {
                 case .corrected: compositionOwner.bind(sender as AnyObject); return true
                 case .typeAsIs: return false // part of an email, a link or code

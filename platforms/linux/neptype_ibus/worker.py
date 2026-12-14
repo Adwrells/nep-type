@@ -14,6 +14,9 @@ def valid_word(word, before, after):
     return (before.endswith(word["before"]) and after.startswith(word["after"]) and isinstance(word.get("editable"), bool) and
             0 < len(roman) <= 128 and roman.isascii() and roman.isalpha() and type(tail) is int and 0 <= tail <= len(roman))
 
+def valid_stop(stop):
+    return (isinstance(stop, dict) and stop.get("choices") in (["।", "."], [".", "।"]) and isinstance(stop.get("replacesSpace"), bool))
+
 class CandidateWorker:
     def __init__(self, executable, schedule, deliver, timeout=0.25, core_factory=CoreBridge,
                  retry_delay=1.0, clock=time.monotonic, deliver_word=None):
@@ -28,7 +31,7 @@ class CandidateWorker:
         self.thread.start()
 
     def look(self, before, after, token):
-        """Find the finished word around the caret."""
+        """Find the finished word around the caret, and what a full stop typed there becomes."""
         with self.condition:
             if not self.closed and self.deliver_word:
                 self.looking = (before, after, token)
@@ -70,6 +73,9 @@ class CandidateWorker:
                         word = core.request("touched_word", before=before, after=after).get("result")
                         if word is not None and not valid_word(word, before, after):
                             raise BridgeError("invalid word response")
+                        stop = core.request("full_stop", before=before).get("result")
+                        if stop is not None and not valid_stop(stop):
+                            raise BridgeError("invalid full stop response")
                     except Exception:
                         # Typing still works; a letter then starts a new word.
                         if core is not None: core.close(); core = None
@@ -77,7 +83,7 @@ class CandidateWorker:
                         continue
                     with self.condition:
                         if self.closed: return
-                    self.schedule(self.deliver_word, token, before, after, word)
+                    self.schedule(self.deliver_word, token, before, after, word, stop)
                     continue
                 text, generation, language, word = job
                 try:

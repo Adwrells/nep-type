@@ -52,20 +52,30 @@ class CompositionPolicy:
         self.default = 0      # the choice Space uses without Tab
         self.touched = None   # the finished word at the caret, as last reported
         self.looking = 0
+        self.stop = None      # what a full stop typed at the caret is written as, as last reported
+        self.marks = []       # । and . while both are offered for the full stop just written
+        self.mark = 0         # the one in the text
+        self.mark_typed = ""  # the full stop as typed, with the space the mark replaced
+        self.mark_seen = False  # the host has reported the mark right before the caret
 
     def look(self, before, after):
         """The host reported its text around the caret. Find the word there in the
         background, so a letter typed against it can correct the whole word."""
         self.looking += 1
-        self.touched = None
+        self.touched = self.stop = None
+        if self.marks:
+            if before.endswith(self.marks[self.mark]): self.mark_seen = True
+            elif self.mark_seen: self._close_marks()  # the caret or the text moved away
         if self.raw or self.disabled or self.secure or self.closed or self.language == "english" or not before:
             return
         lookup = getattr(self.worker, "look", None)
         if lookup:
             lookup(before[-64:], after[:64], self.looking)
 
-    def word_ready(self, token, before, after, word):
-        if token != self.looking or self.raw or self.closed or self.secure or not word: return
+    def word_ready(self, token, before, after, word, stop=None):
+        if token != self.looking or self.raw or self.closed or self.secure: return
+        self.stop = stop
+        if not word: return
         rest = after[len(word["after"]):]
         self.touched = dict(word, follows=bool(rest) and rest[0] not in "\r\n")
 
@@ -80,6 +90,36 @@ class CompositionPolicy:
         self.word = None if word == roman else (word, roman)
         self.follows = touched["follows"]
         return True
+
+    def _write_mark(self, old, text):
+        """Write text over old, which is right before the caret."""
+        write = getattr(self.host, "replace_before", None)
+        return bool(write and write(len(old), text))
+
+    def _show_marks(self):
+        self.mark_seen = False  # until the host reports the new mark
+        lookup = getattr(self.host, "lookup", None)
+        if lookup: lookup(self.marks, self.mark)
+
+    def _close_marks(self):
+        self.marks = []
+        lookup = getattr(self.host, "lookup", None)
+        if lookup: lookup([], 0)
+
+    def _key_after_mark(self, keyval, state):
+        """The key after a full stop while । and . are shown. Tab swaps them. Any other
+        key closes them and, except Escape, then does what it always does."""
+        marks, mark, seen = self.marks, self.marks[self.mark], self.mark_seen
+        self._close_marks()
+        if state & (CONTROL_MASK | ALT_MASK | SUPER_MASK): return False
+        if keyval in (TAB, ISO_LEFT_TAB) and seen:
+            if self._write_mark(mark, marks[1 - self.mark]):
+                self.marks, self.mark = marks, 1 - self.mark
+                self._show_marks()
+            return True
+        # More than one full stop is an ellipsis. Put back what was typed.
+        if keyval == ord(".") and mark != "." and seen: self._write_mark(mark, self.mark_typed)
+        return keyval == ESCAPE
 
     def _clear(self):
         self.raw, self.tail, self.word, self.follows = "", 0, None, False
@@ -147,7 +187,8 @@ class CompositionPolicy:
         if self.closed: return
         self.closed = True
         self._clear()
-        self.touched = None
+        self.touched = self.stop = None
+        self.marks = []
         self.code_before_token = False
         self._invalidate()
         if self.worker: self.worker.close()
@@ -167,15 +208,18 @@ class CompositionPolicy:
         # Before switching, give back exactly the original marked keys; an
         # already-selected preview must never be committed by the switch.
         self.flush_original()
+        if self.marks: self._close_marks()
+        self.stop = None
         self.language = language
 
     def process(self, keyval, state):
         if state & RELEASE_MASK or self.disabled or self.secure or self.closed or self.language == "english": return False
-        touched = self.touched
+        touched, stop = self.touched, self.stop
         if not 0xffe1 <= keyval <= 0xffee:
             # Any key can change the text or move the caret. Only a new report counts then.
-            self.touched = None
+            self.touched = self.stop = None
             self.looking += 1
+            if self.marks and self._key_after_mark(keyval, state): return True
         if state & (CONTROL_MASK | ALT_MASK | SUPER_MASK):
             self.flush_original(); return False
         if keyval == ESCAPE and self.raw:
@@ -198,6 +242,11 @@ class CompositionPolicy:
             if at == 0: return True  # the caret is at the start of the word
             self.raw = self.raw[:at - 1] + self.raw[at:]
             self._queue(); self._show(); return True
+        if keyval == ord(".") and stop and not self.raw and not self.code_before_token:
+            space = " " if stop["replacesSpace"] else ""
+            if self._write_mark(space, stop["choices"][0]):
+                self.marks, self.mark, self.mark_typed = list(stop["choices"]), 0, space + "."
+                self._show_marks(); return True
         letter = 33 <= keyval <= 126 and chr(keyval).isalpha()
         if letter and not self.raw and touched:
             # Inside an email, a link or code the letter goes in as typed.
