@@ -57,9 +57,9 @@ const KNOWN_BONUS: u32 = 19;
 const MARGIN: u32 = 30;
 const SEARCH_LIMIT: usize = 6000;
 const BEAM_WIDTH: usize = 12;
-const MAX_LETTERS: usize = 40;
+pub(crate) const MAX_LETTERS: usize = 40;
 /// Inputs this short are letters or syllables; the trusted list does not reorder them.
-const SHORT_INPUT: usize = 3;
+pub(crate) const SHORT_INPUT: usize = 3;
 const GLIDES: &str = "रयवल";
 
 fn consonant(chunk: &[u8]) -> Option<Options> {
@@ -610,7 +610,7 @@ pub fn compound(word: &str) -> Option<String> {
 
 /// Whether `nepali` keeps what the typist spelled out on purpose: every ii, ee, uu or oo
 /// as a long vowel and every doubled consonant as a joined pair ("kk" as क्क).
-fn respects_typing(roman: &str, nepali: &str) -> bool {
+pub(crate) fn respects_typing(roman: &str, nepali: &str) -> bool {
     let doubled = roman.as_bytes().windows(2).any(|w| w[0] == w[1] && !b"aeiouhy".contains(&w[0]));
     keeps_long_vowels(roman, nepali) && (!doubled || nepali.contains('्'))
 }
