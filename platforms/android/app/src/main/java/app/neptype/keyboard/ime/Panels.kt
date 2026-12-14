@@ -43,9 +43,10 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
         addView(chips, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** [values] in the order shown; [selected] is what Space would insert; [original] is the Roman spelling. */
-    fun show(values: List<String>, selected: String, original: String) {
-        chips.values = values; chips.selected = selected; chips.original = original
+    /** [values] in the order shown; [selected] is what Space would insert; [original] is the Roman spelling.
+     *  [completions] maps a whole word offered for unfinished letters to how much of it is typed. */
+    fun show(values: List<String>, selected: String, original: String, completions: Map<String, Int> = emptyMap()) {
+        chips.values = values; chips.selected = selected; chips.original = original; chips.completions = completions
         chips.requestLayout(); chips.invalidate()
         contentDescription = "All suggestions"
     }
@@ -54,6 +55,7 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
         var values: List<String> = emptyList()
         var selected = ""
         var original = ""
+        var completions: Map<String, Int> = emptyMap()
         private val frames = ArrayList<RectF>()
         private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -100,7 +102,10 @@ class CandidatePanel(context: Context, private val colors: KeyboardColors, priva
                 paint.typeface = if (isSelected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
                 val text = TextUtils.ellipsize(label(value), paint, r.width() - context.dpf(28f), TextUtils.TruncateAt.END).toString()
                 val fm = paint.fontMetrics
-                canvas.drawText(text, r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2, paint)
+                val baseline = r.centerY() - (fm.ascent + fm.descent) / 2
+                val typed = completions[value]
+                if (typed == null) canvas.drawText(text, r.centerX(), baseline, paint)
+                else canvas.drawCompletion(text, typed, r.centerX(), baseline, paint, colors.secondaryText)
             }
         }
 

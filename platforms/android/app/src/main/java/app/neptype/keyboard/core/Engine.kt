@@ -203,6 +203,14 @@ class InputSession {
         markedText = r["markedText"] as String
         return RustEngine.obj(RustEngine.list(r["trace"]).first())
     }
+    /** A copy that changes on its own, for going back to this point. */
+    fun copy(): InputSession {
+        val from = this
+        return InputSession().apply {
+            payload = from.payload; roman = from.roman; context = from.context; selection = from.selection; language = from.language
+            candidates = from.candidates; markedText = from.markedText; tail = from.tail; continuesNepali = from.continuesNepali
+        }
+    }
     fun append(text: String) = change(mapOf("op" to "append", "text" to text))["accepted"] as Boolean
     /**
      * Continues a word already in the text, with the caret between [before] and [after].

@@ -62,8 +62,22 @@ object KeyTaps {
 /** A light tap for a key press. */
 fun View.tapFeedback() { if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
 
-/** One suggestion cell in the bar. */
-data class Prediction(val value: String, val selected: Boolean, val original: Boolean)
+/** One suggestion cell in the bar. [typed] is set for a completion: how much of it is typed already. */
+data class Prediction(val value: String, val selected: Boolean, val original: Boolean, val typed: Int? = null)
+
+/** Draws a completion around [center] with the part still to be typed in [rest]. */
+fun Canvas.drawCompletion(value: String, typed: Int, center: Float, baseline: Float, paint: TextPaint, rest: Int) {
+    val align = paint.textAlign
+    val color = paint.color
+    val head = value.take(typed)
+    val left = center - paint.measureText(value) / 2
+    paint.textAlign = Paint.Align.LEFT
+    drawText(head, left, baseline, paint)
+    paint.color = rest
+    drawText(value.drop(typed), left + paint.measureText(head), baseline, paint)
+    paint.textAlign = align
+    paint.color = color
+}
 
 /**
  * The suggestion bar and the keys, drawn on one canvas so a redraw never takes a
@@ -278,7 +292,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     // The word exactly as typed is shown in quotes, so it reads as "keep what I typed".
                     val label = if (p.original) "“${p.value}”" else p.value
                     val fitted = TextUtils.ellipsize(label, text, rect.width() - context.dpf(12f), TextUtils.TruncateAt.END).toString()
-                    canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+                    if (p.typed == null) canvas.drawText(fitted, rect.centerX(), baseline(rect), text)
+                    else canvas.drawCompletion(fitted, p.typed, rect.centerX(), baseline(rect), text, colors.secondaryText)
                 }
                 if (i < 2 && (p != null || predictions.size > i + 1)) {
                     fill.color = colors.divider
@@ -531,7 +546,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!barHidden) {
             if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
-                val label = (if (p.original) "Keep ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
+                val label = (if (p.original) "Keep ${p.value}" else if (p.typed != null) "Complete as ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
                 list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }

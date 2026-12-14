@@ -98,4 +98,48 @@ class KeyboardLogicTest {
         assertFalse(CursorDrag.startsSliding(22f, -40f))
         assertTrue(CursorDrag.startsSliding(-21f, 5f))
     }
+
+    private val spellings = listOf("नमस", "नमास", "नामस", "नमाश")
+
+    @Test
+    fun aCompletionTakesTheThirdSlot() {
+        val words = listOf("नमस्ते", "नमस्कार")
+        assertEquals(listOf("namas", "नमस", "नमस्ते"), Completions.page("namas", spellings, words, 0))
+        // The spelling it replaced comes first on the next page, and none is lost.
+        assertEquals(listOf("namas", "नमास", "नामस"), Completions.page("namas", spellings, words, 1))
+        assertEquals(listOf("namas", "नमाश"), Completions.page("namas", spellings, words, 2))
+        assertEquals(3, Completions.pageCount(4, 2))
+        assertEquals(1, Completions.pageCount(1, 2))
+        assertEquals(2, Completions.pageCount(2, 1))
+    }
+
+    @Test
+    fun withoutACompletionTheBarIsAsBefore() {
+        assertEquals(listOf("namas", "नमस", "नमास"), Completions.page("namas", spellings, emptyList(), 0))
+        assertEquals(listOf("namas", "नामस", "नमाश"), Completions.page("namas", spellings, emptyList(), 1))
+        for (count in 0..7) assertEquals(maxOf(1, (count + 1) / 2), Completions.pageCount(count, 0))
+    }
+
+    @Test
+    fun theTypedPartEndsAtAWholeLetter() {
+        fun typed(value: String, vararg spellings: String) = value.take(Completions.typedLength(value, spellings.toList()))
+        assertEquals("परि", typed("परिवार", "परि", "पारी"))
+        assertEquals("भो", typed("भोलि", "भो"))
+        // स्ते is drawn as one letter, so it is not split after स.
+        assertEquals("नम", typed("नमस्ते", "नमस"))
+        assertEquals("", typed("धन्यवाद", "ढनी"))
+        assertEquals("", typed("धन्यवाद"))
+    }
+
+    @Test
+    fun typedLettersComeBackOnlyBesideTheTappedWord() {
+        val tap = TappedCompletion("नमस्ते", "namas")
+        assertEquals("नमस्ते ", tap.written("मेरो नमस्ते ", ""))
+        assertEquals("नमस्ते", tap.written("नमस्ते", "।"))
+        assertNull(tap.written("नमस्ते  ", ""))
+        assertNull(tap.written("नमस्ते घर ", ""))
+        assertNull(tap.written("नमस्ते", "हरू"))
+        assertNull(tap.written("कनमस्ते ", ""))
+        assertNull(tap.written("", ""))
+    }
 }
