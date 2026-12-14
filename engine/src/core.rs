@@ -581,7 +581,23 @@ fn offer_persons(key: &str, list: &mut Vec<String>) {
     list.insert(b.min(end + 1), partner);
 }
 
+/// Suggestions for a word on its own. One keystroke asks for the same word several times,
+/// and a document asks for every word again, so recent answers are kept.
 pub fn base(input: &str) -> Vec<String> {
+    static CACHE: OnceLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(input) {
+        return hit.clone();
+    }
+    let result = base_uncached(input);
+    let mut cache = cache.lock().unwrap();
+    if cache.len() >= 2048 {
+        cache.clear();
+    }
+    cache.insert(input.to_string(), result.clone());
+    result
+}
+fn base_uncached(input: &str) -> Vec<String> {
     if input.is_empty() {
         return vec![];
     }
@@ -2206,15 +2222,15 @@ fn short_form_at(text: &[u16], token: &Token) -> Option<&'static str> {
     fits.then_some(short)
 }
 pub fn render(source: &str, mode: u8, overrides: &HashMap<usize, String>) -> Rendered {
-    render_with_spellings(source, mode, overrides, &HashMap::new())
+    render_with_spellings(source, mode, overrides, &HashMap::new(), context(source, mode))
 }
 fn render_with_spellings(
     source: &str,
     mode: u8,
     overrides: &HashMap<usize, String>,
     spellings: &HashMap<usize, String>,
+    mut choices: Vec<Choice>,
 ) -> Rendered {
-    let mut choices = context(source, mode);
     if mode != 1 && !spellings.is_empty() {
         for choice in choices.iter_mut().filter(|choice| !choice.token.literal) {
             if let Some(value) = spellings.get(&choice.token.start) {
@@ -2353,11 +2369,20 @@ impl Composer {
             .collect();
     }
     pub fn rendered(&self) -> Rendered {
+        self.rendered_from(self.context())
+    }
+    /// The sentence choices for the current text, for a caller that also needs `rendered_from`.
+    pub fn context(&self) -> Vec<Choice> {
+        context(&self.current.source, self.current.mode)
+    }
+    /// `rendered`, from the choices `context` gave for the same text and mode.
+    pub fn rendered_from(&self, choices: Vec<Choice>) -> Rendered {
         render_with_spellings(
             &self.current.source,
             self.current.mode,
             &self.current.overrides,
             &self.current.applied_spellings,
+            choices,
         )
     }
     pub fn order_preferences(&self, roman: &str, values: &mut Vec<String>) {
