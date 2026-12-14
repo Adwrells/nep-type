@@ -798,7 +798,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing and numeric OS health reports with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard in other apps stays offline. Turn this off to stop collecting usage events.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events.", size: 12)
         let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
         setUp.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }

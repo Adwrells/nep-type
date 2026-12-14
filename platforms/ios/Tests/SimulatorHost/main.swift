@@ -688,6 +688,14 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings")
         tapSettings.isEnabled = false; keyboard.refreshKeyTaps()
         check("no_taps_with_switch_off", typed(["m", "a"]) == 0)
+        // Keyboard days: one note per day, only with Full Access, and never anything typed.
+        let days = KeyboardDays(defaults: tapDefaults)
+        keyboard.testKeyboardDays = days; keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
+        clear(); _ = typed(["m", "a"]); check("no_day_noted_without_full_access", days.waiting.isEmpty)
+        keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
+        check("no_day_noted_before_typing", days.waiting.isEmpty)
+        clear(); _ = typed(["m", "a", "Space", "m"]); check("one_day_noted_for_many_keys", days.waiting.count == 1)
+        keyboard.testKeyboardDays = nil
         tapDefaults.removePersistentDomain(forName: tapSuite)
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
 

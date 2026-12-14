@@ -164,7 +164,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let before = settingsRequests
             tap("keyboard-setup-finish")
             self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
-            self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("sends nothing") == true }
+            self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("your typing stays on your phone") == true }
             self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
             fits("keytaps"); shot(root, "keytaps")
             self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
