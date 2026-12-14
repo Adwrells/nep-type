@@ -77,6 +77,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 text(request, "before"),
                 request["enabled"].as_bool().unwrap_or(false),
                 request["literalField"].as_bool().unwrap_or(false),
+                request["clippedBefore"].as_bool().unwrap_or(false),
             ))
         }
         "session" => {
@@ -97,7 +98,10 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 let mut accepted = None;
                 let mut result = None;
                 match text(&action, "op") {
-                    "append" => accepted = Some(session.append(text(&action, "text"))),
+                    "append" => accepted = Some(session.append_key(
+                        text(&action, "text"),
+                        action["localizeDigit"].as_bool().unwrap_or(false),
+                    )),
                     "backspace" => accepted = Some(session.backspace()),
                     "resume" => {
                         accepted = Some(session.resume(
@@ -125,7 +129,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 }
                 trace.push(json!({"roman":session.roman,"context":session.context,"selection":session.selection,"candidates":session.candidates(),"markedText":session.marked(),"accepted":accepted,"result":result}));
             }
-            json!({"state":session,"candidates":session.candidates(),"markedText":session.marked(),"trace":trace})
+            json!({"state":session,"candidates":session.candidates(),"markedText":session.marked(),"composingText":session.composing_text(),"trace":trace})
         }
         _ => return Err("Unknown engine operation".into()),
     })

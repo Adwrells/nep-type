@@ -2532,6 +2532,9 @@ pub struct Session {
     pub code_before_token: bool,
     #[serde(default)]
     pub sentence_has_nepali: bool,
+    /// A localized digit key was used in this keyboard-owned composition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub localized_digits: bool,
     /// Roman letters after the caret, when a finished word was taken up again.
     #[serde(default)]
     pub tail: usize,
@@ -2542,14 +2545,40 @@ pub struct Session {
 impl Session {
     /// Labels and output for the physical 0–9 keys. Keep ASCII inside Roman
     /// tokens and literal code without treating numeric punctuation as a word.
-    pub fn digit_keys(&self, before: &str, enabled: bool, literal_field: bool) -> &'static str {
+    pub fn digit_keys(&self, before: &str, enabled: bool, literal_field: bool, clipped_before: bool) -> &'static str {
         let roman_token = self.roman.bytes().any(|b| b.is_ascii_alphabetic())
             || before.bytes().rev().take_while(u8::is_ascii_graphic).any(|b| b.is_ascii_alphabetic());
-        let in_code = self.inside_code() || before.bytes().filter(|&b| b == b'`').count() % 2 == 1;
+        // If the left side was clipped on this line, a visible backtick might
+        // be the closer of a pair. In that case use only tracked composition.
+        let line = before.rsplit(['\n', '\r']).next().unwrap_or("");
+        let in_code = if !clipped_before || line.len() != before.len() {
+            line.bytes().filter(|&b| b == b'`').count() % 2 == 1
+        } else {
+            self.inside_code()
+        };
         if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
             "०१२३४५६७८९"
         } else {
             "0123456789"
+        }
+    }
+
+    /// Localize only the current composition, not text already in the editor.
+    /// The ASCII spelling stays in the buffer so a later letter can make the
+    /// whole token literal without editing any text outside the marked span.
+    pub fn composing_text(&self) -> std::borrow::Cow<'_, str> {
+        if self.localized_digits && self.roman.bytes().any(|b| b.is_ascii_digit())
+            && self.roman.bytes().all(|b| b.is_ascii_digit() || b".:+-(),".contains(&b))
+        {
+            self.roman.bytes().map(|b| {
+                if b.is_ascii_digit() {
+                    char::from_u32('०' as u32 + u32::from(b - b'0')).unwrap()
+                } else {
+                    char::from(b)
+                }
+            }).collect::<String>().into()
+        } else {
+            self.roman.as_str().into()
         }
     }
 
@@ -2636,6 +2665,9 @@ impl Session {
         if self.roman.is_empty() {
             return vec![];
         }
+        if let std::borrow::Cow::Owned(localized) = self.composing_text() {
+            return vec![localized, self.roman.clone()];
+        }
         // A dotted short form typed whole (bi.sam.) is that short form.
         if !self.code_before_token {
             if let Some(short) = self.roman.strip_suffix('.').filter(|r| r.contains('.')).and_then(nepali_abbreviation) {
@@ -2706,6 +2738,16 @@ impl Session {
         self.selection = 0;
         true
     }
+    pub fn append_key(&mut self, text: &str, localize_digit: bool) -> bool {
+        if !self.append(text) {
+            return false;
+        }
+        if localize_digit && text.len() == 1 && text.as_bytes()[0].is_ascii_digit() {
+            self.localized_digits = true;
+        }
+        true
+    }
+
     pub fn backspace(&mut self) -> bool {
         if self.roman.is_empty() {
             return false;
@@ -2715,6 +2757,9 @@ impl Session {
             return false;
         };
         self.roman.replace_range(last..caret, "");
+        if !self.roman.bytes().any(|b| b.is_ascii_digit()) {
+            self.localized_digits = false;
+        }
         self.selection = 0;
         true
     }
@@ -2751,6 +2796,7 @@ impl Session {
             self.context.remove(0);
         }
         self.sentence_has_nepali = true;
+        self.localized_digits = false;
         self.roman.clear();
         self.selection = 0;
         true
@@ -2763,6 +2809,7 @@ impl Session {
         self.selection = 0;
         self.code_before_token = false;
         self.sentence_has_nepali = false;
+        self.localized_digits = false;
     }
     pub fn commit(&mut self, keep_context: bool, keep_literal_state: bool) -> Option<String> {
         if self.roman.is_empty() {
@@ -2795,6 +2842,7 @@ impl Session {
         self.original = None;
         self.selection = 0;
         self.code_before_token = keep_literal_state && code;
+        self.localized_digits = false;
         Some(result)
     }
     pub fn cancel(&mut self) -> Option<String> {
