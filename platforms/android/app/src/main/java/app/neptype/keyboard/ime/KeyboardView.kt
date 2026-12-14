@@ -82,8 +82,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onPrediction(value: String)
         fun onSwipePredictions(direction: Int)
         fun onMoreTap()
-        fun onLanguageTap()
-        fun onLanguageHold()
+        fun onModeTap()
+        fun onSettingsTap()
         fun onGlobeHold()
         fun letterContext(): CharSequence?
     }
@@ -94,13 +94,13 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     // Bar state
     private var predictions: List<Prediction> = emptyList()
     var modeTitle = ""; set(value) { if (field != value) { field = value; invalidate() } }
-    var modeEnabled = true
-    var languageEnabled = true; set(value) { if (field != value) { field = value; invalidate() } }
-    var moreVisible = false; set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
+    /** Off in password, email, link and number fields, which always type plain letters. */
+    var modeEnabled = true; set(value) { if (field != value) { field = value; invalidate(); notifyAccessibilityChanged() } }
+    var moreVisible = false; set(value) { if (field != value) { field = value; layoutKeys(); invalidate() } }
     var moreOpen = false; set(value) { if (field != value) { field = value; invalidate() } }
     var moreDescription = ""
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
-    /** Hides the keys while the emoji or suggestion panel covers them. */
+    /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
     var barHidden = false; set(value) { if (field != value) { field = value; invalidate() } }
 
@@ -116,7 +116,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val predictionsArea = RectF()
     private val modeRect = RectF()
     private val moreRect = RectF()
-    private val languageRect = RectF()
+    private val settingsRect = RectF()
+    /** The mode name and the gear share the bar only while there is nothing to suggest. */
+    private val controlsVisible get() = modeEnabled && predictions.isEmpty()
     /** The area the emoji and suggestion panels cover: the keys, below the bar. */
     val gridTop get() = barHeight
 
@@ -140,8 +142,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var popupKey: Key? = null
     private val handler = Handler(Looper.getMainLooper())
     private var holdRunnable: Runnable? = null
-    private var languageHold: Runnable? = null
-    private var languageHeld = false
     private var targets: List<KeyDecoder.Target> = emptyList()
 
     init {
@@ -182,12 +182,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private fun layoutKeys() {
         val w = width.toFloat()
         if (w <= 0) return
-        // Bar: predictions fill what the chevron and language key leave.
+        // Bar: predictions fill what the chevron leaves. The gear shows only without them.
         val side = context.dpf(6.5f)
         val bar = barHeight
-        languageRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
-        moreRect.set(languageRect.left - context.dpf(36f), 0f, languageRect.left, bar)
-        predictionsArea.set(side, 0f, if (moreVisible) moreRect.left else languageRect.left, bar)
+        settingsRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
+        moreRect.set(w - side - context.dpf(44f), 0f, w - side, bar)
+        predictionsArea.set(side, 0f, if (moreVisible) moreRect.left else w - side, bar)
         val cell = predictionsArea.width() / 3
         for ((i, rect) in predictionCells.withIndex()) rect.set(predictionsArea.left + i * cell, 0f, predictionsArea.left + (i + 1) * cell, bar)
 
@@ -249,13 +249,20 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val radius = context.dpf(5f)
         text.typeface = Typeface.DEFAULT
         if (predictions.isEmpty()) {
-            // Names the typing mode only: the language key is the one control that changes it.
+            // Names the typing mode. The arrows say that a tap changes it.
             text.textSize = context.dpf(16f)
-            text.color = if (modeEnabled) colors.secondaryText else colors.divider
+            text.color = colors.secondaryText
+            val arrows = if (modeEnabled) context.dpf(16f) else 0f
+            val gap = if (modeEnabled) context.dpf(6f) else 0f
             val textWidth = text.measureText(modeTitle)
-            val cx = predictionsArea.centerX()
-            modeRect.set(cx - textWidth / 2 - context.dpf(16f), 0f, cx + textWidth / 2 + context.dpf(16f), barHeight)
-            canvas.drawText(modeTitle, cx, baseline(predictionsArea), text)
+            val left = (width - textWidth - gap - arrows) / 2
+            modeRect.set(left - context.dpf(16f), 0f, left + textWidth + gap + arrows + context.dpf(16f), barHeight)
+            canvas.drawText(modeTitle, left + textWidth / 2, baseline(modeRect), text)
+            if (controlsVisible) {
+                val x = left + textWidth + gap
+                IconPainter.draw(canvas, Icon.SWAP, RectF(x, 0f, x + arrows, barHeight), arrows, colors.secondaryText)
+                IconPainter.draw(canvas, Icon.GEAR, settingsRect, context.dpf(22f), colors.secondaryText)
+            }
         } else {
             modeRect.setEmpty()
             for ((i, rect) in predictionCells.withIndex()) {
@@ -281,10 +288,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             }
         }
         if (moreVisible) IconPainter.draw(canvas, if (moreOpen) Icon.CHEVRON_UP else Icon.CHEVRON_DOWN, moreRect, context.dpf(20f), colors.text)
-        text.textSize = context.dpf(17f)
-        text.typeface = Typeface.DEFAULT
-        text.color = if (languageEnabled) colors.text else colors.secondaryText
-        canvas.drawText("अA", languageRect.centerX(), baseline(languageRect), text)
     }
 
     private fun drawKey(canvas: Canvas, key: Key) {
@@ -360,7 +363,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     fun cancelTouches() {
         for (id in active.keys.toList()) release(id)
         barPointer = -1
-        languageHold?.let(handler::removeCallbacks)
         invalidate()
     }
 
@@ -486,17 +488,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         barDownX = x
         barDownValue = null
         barTarget = 0
-        languageHeld = false
         when {
-            languageRect.contains(x, 1f) -> {
-                barTarget = 1
-                if (languageEnabled) {
-                    tapFeedback()
-                    val run = Runnable { languageHeld = true; languageHold = null; if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); listener?.onLanguageHold() }
-                    languageHold = run
-                    handler.postDelayed(run, 450)
-                }
-            }
+            controlsVisible && settingsRect.contains(x, 1f) -> { barTarget = 1; tapFeedback() }
+            controlsVisible && modeRect.contains(x, 1f) -> { barTarget = 3; tapFeedback() }
             moreVisible && moreRect.contains(x, 1f) -> { barTarget = 2; tapFeedback() }
             predictionsArea.contains(x, 1f) -> {
                 barTarget = 4
@@ -509,12 +503,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private fun barEnded(x: Float) {
         barPointer = -1
-        languageHold?.let(handler::removeCallbacks)
-        languageHold = null
         val swipe = x - barDownX
         when (barTarget) {
-            1 -> if (!languageHeld && languageRect.contains(x, 1f) && languageEnabled) listener?.onLanguageTap()
+            // Suggestions can replace both controls while the finger is down.
+            1 -> if (controlsVisible && settingsRect.contains(x, 1f)) listener?.onSettingsTap()
             2 -> if (moreRect.contains(x, 1f)) listener?.onMoreTap()
+            3 -> if (controlsVisible && modeRect.contains(x, 1f)) listener?.onModeTap()
             4 -> {
                 if (abs(swipe) > context.dpf(30f)) { listener?.onSwipePredictions(if (swipe < 0) 1 else -1); return }
                 val cell = predictionCells.indexOfFirst { it.contains(x, 1f) }
@@ -529,19 +523,19 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private sealed class Node(val bounds: RectF, val label: String) {
         class KeyNode(val key: Key) : Node(key.frame, key.description)
-        class Bar(rect: RectF, label: String, val action: () -> Unit) : Node(rect, label)
+        class Bar(rect: RectF, label: String, val enabled: Boolean = true, val action: () -> Unit) : Node(rect, label)
     }
 
     private fun nodes(): List<Node> {
         val list = ArrayList<Node>()
         if (!barHidden) {
-            if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle") {}
+            if (predictions.isEmpty()) list += Node.Bar(RectF(modeRect), "Typing mode, $modeTitle", modeEnabled) { if (modeEnabled) listener?.onModeTap() }
             for ((i, p) in predictions.withIndex()) {
                 val label = (if (p.original) "Keep ${p.value}" else "Choose ${p.value}") + if (p.selected) ", selected" else ""
                 list += Node.Bar(RectF(predictionCells[i]), label) { listener?.onPrediction(p.value) }
             }
             if (moreVisible) list += Node.Bar(RectF(moreRect), moreDescription) { listener?.onMoreTap() }
-            list += Node.Bar(RectF(languageRect), "Switch language, $modeTitle") { if (languageEnabled) listener?.onLanguageTap() }
+            if (controlsVisible) list += Node.Bar(RectF(settingsRect), "Keyboard settings") { listener?.onSettingsTap() }
         }
         if (!keysHidden) keys.forEach { list += Node.KeyNode(it) }
         return list
@@ -573,7 +567,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             getLocationOnScreen(location)
             rect.offset(location[0], location[1])
             info.setBoundsInScreen(rect)
-            info.isEnabled = (node as? Node.KeyNode)?.key?.enabled ?: true
+            info.isEnabled = when (node) { is Node.KeyNode -> node.key.enabled; is Node.Bar -> node.enabled }
             info.isVisibleToUser = true
             info.isClickable = true
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
@@ -603,8 +597,4 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     }
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = provider
-
-    /** Anchor for the options menu: the language key. */
-    fun languageAnchor(): RectF = RectF(languageRect)
-
 }
