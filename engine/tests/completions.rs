@@ -49,8 +49,36 @@ fn a_whole_word_with_its_h_left_out_offers_the_full_word() {
 }
 
 #[test]
+fn a_word_that_starts_with_an_english_one() {
+    for typed in ["motorsa", "motorsai"] {
+        has(typed, "मोटरसाइकल");
+    }
+    // In All Nepali; Nepali + EN keeps a finished English word quiet.
+    for typed in ["motor", "motors"] {
+        assert!(completions(typed, 2).iter().any(|w| w == "मोटरसाइकल"), "{typed}");
+        assert_eq!(completions(typed, 0), Vec::<String>::new(), "{typed}");
+    }
+}
+
+#[test]
+fn everyday_words_beside_official_words_and_place_names() {
+    assert!(["कान्छा", "कान्छी"].contains(&completions("kanch", 0)[0].as_str()));
+    assert_eq!(completions("prash", 0), ["प्रशासन", "प्रश्न"]);
+    // The place is still reached with one more letter.
+    has("kanchanp", "कंचनपुर");
+}
+
+#[test]
+fn no_stray_nasal_at_the_end() {
+    assert_eq!(completions("kinabh", 0), ["किनभने"]);
+    has("tapa", "तपाईं");
+}
+
+#[test]
 fn one_spelling_of_a_word_but_both_of_two_words() {
-    assert_eq!(completions("tapa", 0), ["तपाईं"]);
+    let list = completions("tapa", 0);
+    assert_eq!(list[0], "तपाईं");
+    assert_eq!(list.iter().filter(|w| w.starts_with("तपाई")).count(), 1, "{list:?}");
     has("sakin", "सकिनँ");
 }
 

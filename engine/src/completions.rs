@@ -15,12 +15,30 @@ const MIN_COUNT: u32 = 5;
 /// Wikipedia has few chat words (नमस्ते 48, परिवर्तन 2020), so a word from the reviewed
 /// everyday list counts as if it appeared this many more times.
 const EVERYDAY_BONUS: u32 = 1000;
-/// Smallest share of everything the typed letters could become that is still worth showing.
+/// Smallest share of everything the typed letters could become for the best word to be worth
+/// showing, and for a second word beside it.
 const MIN_SHARE: f64 = 0.08;
+const SECOND_SHARE: f64 = 0.03;
+/// How much a reading's cost counts against how common the word is; higher counts it less.
+/// The letters are only a beginning here, so a common word may need a less usual reading
+/// than it would as a choice: kanch is कान्छा before कंचनपुर.
+const READING: f64 = 7.0;
 const MOST: usize = 2;
 /// A word used this many times more with को, का or की than alone is really the को word:
 /// people write गरिरहेको, hardly ever गरिरहे.
 const FORM_LEADS: f64 = 3.0;
+
+/// Chat words are shorter than Wikipedia's official words and place names (प्रश्न and प्रशासनिक,
+/// कान्छा and कञ्चनजङ्घा), so a word counts this much less for each letter or sign still to come.
+const LONGER: f64 = 0.94;
+/// A last ं on a word written this many times more without it is a slip: किनभनें for किनभने.
+const STRAY_NASAL: u32 = 10;
+
+/// The spelling `word` is counted for: its stem without a joined ending (नेपालको), or the
+/// noun of an official adjective (प्रशासनिक).
+fn stem(word: &str) -> Option<&str> {
+    fallback::without_ending(word).or_else(|| word.strip_suffix("िक").filter(|noun| !noun.is_empty()))
+}
 
 /// Words spelled alike but for marks people and Wikipedia mix up: काठमाडौँ and काठमाडौं,
 /// तपाईं and तपाई. Other last nasals stay apart: सकिन and सकिनँ are two words.
@@ -102,8 +120,12 @@ pub fn completions(input: &str, mode: u8) -> Vec<String> {
             if (count < MIN_COUNT && !everyday) || crate::dictionary::non_nepali(word) || crate::dictionary::held_out(word) {
                 continue;
             }
+            if !everyday && word.strip_suffix('ं').is_some_and(|bare| d.frequency(bare) >= STRAY_NASAL * count) {
+                continue;
+            }
             let common = count + if everyday { EVERYDAY_BONUS } else { 0 };
-            let weight = common as f64 * (-(cost as f64) / fallback::WEIGHTS.frequency).exp();
+            let left = word[opening.len()..].chars().count();
+            let weight = common as f64 * (-(cost as f64) / READING).exp() * LONGER.powi(left as i32);
             if word.len() == opening.len() {
                 whole += weight;
             } else {
@@ -116,8 +138,21 @@ pub fn completions(input: &str, mode: u8) -> Vec<String> {
     // नेपालको and नेपालमा are also typed through नेपाल, so they count for it.
     let mut stems = weights.clone();
     for (word, weight) in &weights {
-        if let Some(stem) = fallback::without_ending(word).filter(|s| weights.contains_key(s)) {
-            *stems.get_mut(stem).unwrap() += weight;
+        let mut form = *word;
+        while let Some(stem) = stem(form) {
+            if let Some(all) = stems.get_mut(stem) {
+                *all += weight;
+            }
+            form = stem;
+        }
+    }
+    // कान्छा, कान्छी and कान्छो are one word for a man, a woman or a thing: the most common
+    // of them counts for all three. Names of places have no such forms.
+    for (word, own) in &weights {
+        let Some(bare) = word.strip_suffix(['ा', 'ी', 'ो']) else { continue };
+        let forms = ["ा", "ी", "ो"].map(|e| weights.get(format!("{bare}{e}").as_str()).copied().unwrap_or(0.0));
+        if forms.iter().all(|n| *n > 0.0 && n <= own) {
+            *stems.get_mut(word).unwrap() += forms.iter().sum::<f64>() - own;
         }
     }
     // Where को is part of the word itself, the को form takes the stem's place.
@@ -129,16 +164,16 @@ pub fn completions(input: &str, mode: u8) -> Vec<String> {
             stems.insert(lead, all);
         }
     }
-    let mut ranked: Vec<(&str, f64)> = stems.into_iter().filter(|(_, w)| *w >= MIN_WEIGHT && *w >= MIN_SHARE * total).collect();
+    let mut ranked: Vec<(&str, f64)> = stems.into_iter().filter(|(_, w)| *w >= MIN_WEIGHT && *w >= SECOND_SHARE * total).collect();
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
-    if ranked.is_empty() {
+    if ranked.first().is_none_or(|(_, w)| *w < MIN_SHARE * total) {
         return vec![];
     }
     let mut seen: Vec<String> = core::candidates(input).iter().map(|c| alike(c)).collect();
     let mut out: Vec<String> = Vec::new();
     for (word, _) in ranked {
         let same = alike(word);
-        let shown = fallback::without_ending(word).is_some_and(|stem| out.iter().any(|w| w == stem));
+        let shown = stem(word).is_some_and(|stem| out.iter().any(|w| w == stem));
         if shown || seen.contains(&same) {
             continue;
         }
