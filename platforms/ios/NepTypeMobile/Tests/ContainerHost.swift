@@ -581,6 +581,15 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                     let before = requests.count
                     await empty.submit()
                     self.checks["empty_report_not_sent"] = !empty.canSend && requests.count == before
+                    // Reports handed over by the keyboard: kept until received, one at a time.
+                    var answers = [404], left = ["1", "2", "3"]
+                    let waiting = left.map { (id: $0, report: ["kind": "word", "typed": "word" + $0]) }
+                    func send() async { await WordReportModel.sendWaiting(waiting.filter { left.contains($0.id) }, remove: { id in left.removeAll { $0 == id } }) { requests.append($0); return answers.removeFirst() } }
+                    await send()
+                    self.checks["keyboard_reports_wait_when_not_received"] = left.count == 3 && answers.isEmpty
+                    answers = [200, 400, 500]; await send()
+                    self.checks["keyboard_reports_leave_once_received"] = left == ["3"] && sent() == ["kind": "word", "typed": "word3"]
+                    self.checks["keyboard_reports_need_shared_storage"] = !ReportMailbox(group: nil).add(["typed": "jharna"]) && ReportMailbox(group: nil).waiting().isEmpty
                     form.dismiss(animated: false) { self.checkSoftwareKeyboard() }
                 }
             }

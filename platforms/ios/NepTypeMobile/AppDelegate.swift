@@ -26,7 +26,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
-    func sceneDidBecomeActive(_ scene: UIScene) { AppAnalytics.shared.becameActive() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppAnalytics.shared.becameActive()
+        Task { await WordReportModel.sendWaiting() }
+    }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
         AppAnalytics.shared.backgrounded()
@@ -814,7 +817,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nDid you get a wrong word? Tap the arrow beside the suggestions, then \"Wrong word?\" at the end of the list.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
@@ -833,7 +836,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events. A word report is separate: it sends only what its form shows, when you press Send.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events. A word report is separate: it sends only what you see on it, after you press Send. One made on the keyboard is sent when you next open this app.", size: 12)
         let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
         setUp.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }

@@ -89,12 +89,30 @@ struct WordReport: Equatable {
     func submit() async {
         guard canSend else { return }
         stage = .sending
+        let status = (try? await sender(Self.request(body))) ?? 0
+        stage = status == 200 ? .sent : status == 429 ? .busy : .failed
+    }
+
+    private static func request(_ body: [String: String]) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://neptype.com/api/report")!, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        let status = (try? await sender(request)) ?? 0
-        stage = status == 200 ? .sent : status == 429 ? .busy : .failed
+        return request
+    }
+
+    /// Sends what people reported from the keyboard, which never goes online itself. A report
+    /// leaves the mailbox once it is received, or refused for good; otherwise it waits for next time.
+    private static var sendingWaiting = false
+    static func sendWaiting(_ waiting: [(id: String, report: [String: String])] = ReportMailbox().waiting(),
+                            remove: (String) -> Void = ReportMailbox().remove, sender: Sender = WordReportModel.post) async {
+        guard !sendingWaiting else { return }
+        sendingWaiting = true
+        defer { sendingWaiting = false }
+        for (id, report) in waiting {
+            let status = (try? await sender(request(report))) ?? 0
+            if status == 200 || status == 400 { remove(id) } else { return }
+        }
     }
 
     /// No cookies, cache or saved logins, so a report carries nothing the form does not show.
