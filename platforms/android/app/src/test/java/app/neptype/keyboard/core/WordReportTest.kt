@@ -21,9 +21,10 @@ class WordReportTest {
     }
 
     @Test
-    fun withoutAWordOnlyTheAppIsNamed() {
-        val link = WordReport(gave = "झर्न", choices = listOf("झरना"), sentence = "हामी झर्न", language = TypingLanguage.ALL_NEPALI).link("1.2")
-        assertEquals(listOf("platform" to "android", "mode" to "all", "version" to "1.2"), details(link))
+    fun unknownDetailsAreLeftOut() {
+        assertEquals(listOf("platform" to "android", "version" to "1.2"), details(WordReport().link("1.2")))
+        assertEquals(listOf("platform" to "android", "mode" to "all", "version" to "1.2", "gave" to "झर्न"),
+            details(WordReport(gave = "झर्न", language = TypingLanguage.ALL_NEPALI).link("1.2")))
     }
 
     @Test

@@ -28,12 +28,11 @@ data class WordReport(
                 null -> null
             }?.let { add("mode" to it) }
             add("version" to version)
-            if (typed.isNotEmpty()) {
-                add("typed" to typed.take(64))
-                add("gave" to gave.take(64))
-                choices.filter { it != typed && it != gave }.distinct().take(5).forEach { add("choice" to it.take(64)) }
-                if (sentence.isNotEmpty()) add("sentence" to sentence)
-            }
+            // The form asks for the Roman spelling when the app does not know it.
+            if (typed.isNotEmpty()) add("typed" to typed.take(64))
+            if (gave.isNotEmpty()) add("gave" to gave.take(64))
+            choices.filter { it != typed && it != gave }.distinct().take(5).forEach { add("choice" to it.take(64)) }
+            if (sentence.isNotEmpty()) add("sentence" to sentence)
         }
         return "$PAGE#" + details.joinToString("&") { (name, value) -> "$name=" + escaped(value) }
     }

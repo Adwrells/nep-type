@@ -79,7 +79,7 @@ class HelpActivity : Activity() {
         }
 
         add(primaryButton("Set up keyboard") { done(ACTION_SETUP) })
-        add(label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nSlide on Space to move the cursor. Hold Space first to also move up and down between lines.\n\nThe keyboard never sends what you type.", 14f, Graphite.ink))
+        add(label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nSlide on Space to move the cursor. Hold Space first to also move up and down between lines.\n\nThe keyboard never sends what you type. \"Wrong word?\" in the suggestion list opens a form in your browser, and nothing is sent until you press Send there.", 14f, Graphite.ink))
         add(leftLink("Try typing a message", systemBlue) { done(ACTION_PRACTICE) })
         val sizeValue = label("$points · typing pad only", 12f)
         add(sizeValue)

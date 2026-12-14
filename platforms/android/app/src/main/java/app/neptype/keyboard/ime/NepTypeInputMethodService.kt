@@ -25,6 +25,7 @@ import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.ui.KeyboardColors
 import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
@@ -673,14 +674,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, tapped?.typed ?: caretRoman)
     }
 
-    /** The chevron appears only when the bar cannot show every suggestion. */
+    /** The chevron appears for every word with a Nepali spelling, so "Wrong word?" is always one tap away. */
     private fun updateAllSuggestions(view: KeyboardView, literal: Boolean) {
         val all = allSuggestions(literal)
         val count = all?.first?.size ?: 0
         candidatePanel?.let { panel ->
             if (all == null || count <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
         }
-        view.moreVisible = candidatePanel != null || count > 3
+        view.moreVisible = candidatePanel != null || count > 1
         view.moreOpen = candidatePanel != null
         view.moreDescription = if (candidatePanel == null) "Show all $count suggestions" else "Hide all suggestions"
     }
@@ -694,7 +695,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val view = keyboard ?: return
         val palette = colors ?: return
         view.cancelTouches()
-        val panel = CandidatePanel(this, palette) { choose(it) }
+        val panel = CandidatePanel(this, palette, { choose(it) }, { reportWord() })
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (view.height - view.gridTop).toInt())
         params.topMargin = view.gridTop.toInt()
         frame.addView(panel, params)
@@ -702,6 +703,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         candidatePanel = panel
         view.keysHidden = true
         updateKeyboard()
+    }
+
+    /**
+     * Opens the form in the browser with this word filled in. Only the word and its spellings go there,
+     * never the rest of the message, and nothing is sent until Send is pressed on the form.
+     */
+    private fun reportWord() {
+        val (values, gave, typed) = allSuggestions(literalField) ?: return
+        val report = WordReport(typed, gave, values, language = session.language)
+        hideAllSuggestions()
+        updateKeyboard()
+        report.open(this)
     }
 
     private fun hideAllSuggestions() {
