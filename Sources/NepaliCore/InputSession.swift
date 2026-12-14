@@ -39,6 +39,8 @@ public struct InputSession: Sendable {
     public mutating func backspace() -> Bool { change(["op":"backspace"])["accepted"] as! Bool }
     public mutating func cycle(_ delta: Int) { _ = change(["op":"cycle","delta":delta]) }
     public mutating func select(_ value: String) -> Bool { change(["op":"select","text":value])["accepted"] as! Bool }
+    /// Accepts a tapped completion and keeps the sentence. False, with nothing changed, when it was not on offer.
+    public mutating func complete(_ value: String) -> Bool { change(["op":"complete","text":value])["accepted"] as! Bool }
     public mutating func commit(keepContext: Bool = false, keepLiteralState: Bool = false) -> String? { change(["op":"commit","keepContext":keepContext,"keepLiteralState":keepLiteralState])["result"] as? String }
     public mutating func cancel() -> String? { change(["op":"cancel"])["result"] as? String }
     public mutating func reset() { _ = change(["op":"reset"]) }

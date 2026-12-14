@@ -19,6 +19,18 @@ final class InputSessionTests: XCTestCase {
         XCTAssertEqual(session.context, ["ma"])
     }
 
+    func testTappedCompletionKeepsTheSentence() {
+        var session = InputSession()
+        XCTAssertTrue(session.append("namas"))
+        XCTAssertTrue(Transliterator().completions(for: "namas", language: .nepali).contains("नमस्ते"))
+        XCTAssertFalse(session.complete("घर"))
+        XCTAssertEqual(session.roman, "namas")
+        XCTAssertTrue(session.complete("नमस्ते"))
+        XCTAssertFalse(session.isComposing)
+        XCTAssertEqual(session.context, ["namaste"])
+        XCTAssertEqual(Transliterator().completions(for: "namas", language: .english), [])
+    }
+
     func testContextChangesAmbiguousWord() {
         var english = InputSession()
         XCTAssertTrue(english.append("the")); XCTAssertEqual(english.commit(keepContext: true), "the")

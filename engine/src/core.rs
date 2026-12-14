@@ -2482,6 +2482,28 @@ impl Session {
             false
         }
     }
+    /// Accepts a whole word offered by `completions` for the letters typed so far, and leaves
+    /// the sentence as `commit` does after a chosen word. Anything else changes nothing.
+    pub fn complete(&mut self, value: &str) -> bool {
+        if self.tail != 0
+            || self.original.is_some()
+            || self.code_before_token
+            || !crate::completions::completions(&self.roman, self.mode).iter().any(|w| w == value)
+        {
+            return false;
+        }
+        // The context holds Roman words, and unfinished letters can read as another word or
+        // as English, so the whole word goes in as people would type it (namas: namaste).
+        let roman = crate::resume::spelling(value, "", "").map_or_else(|| self.roman.clone(), |(roman, _)| roman);
+        self.context.push(roman);
+        if self.context.len() > 4 {
+            self.context.remove(0);
+        }
+        self.sentence_has_nepali = true;
+        self.roman.clear();
+        self.selection = 0;
+        true
+    }
     pub fn reset(&mut self) {
         self.roman.clear();
         self.tail = 0;
