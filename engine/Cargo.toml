@@ -42,3 +42,9 @@ wasm-bindgen = "0.2"
 lto = true
 opt-level = "s"
 strip = "debuginfo"
+
+# CI engine tests: the release build without link-time optimization, which is slow to repeat
+# for every test program. Anything shipped uses the release profile above.
+[profile.ci-test]
+inherits = "release"
+lto = false

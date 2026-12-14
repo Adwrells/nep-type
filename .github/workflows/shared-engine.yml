@@ -112,7 +112,10 @@ jobs:
         with:
           workspaces: engine
       - run: python scripts/engine-data.py check
-      - run: cargo test --locked --release --manifest-path engine/Cargo.toml
+      # The ci-test profile skips link-time optimization, which the tests do not need
+      # (see engine/Cargo.toml). The next step builds the engine exactly as it ships,
+      # and every later check in this job uses that build.
+      - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
       - run: python shared/tests/abi_smoke.py '${{ matrix.library }}'
       - run: python shared/tests/product_experience.py
@@ -161,7 +164,8 @@ jobs:
           cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
           cmake --build build/windows --config Release
           ctest --test-dir build/windows -C Release --output-on-failure
-  apple:
+  # The iPhone checks are two jobs so that they run at the same time.
+  apple-builds:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: macos-latest
@@ -175,6 +179,16 @@ jobs:
       - run: xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile -configuration Debug -sdk iphonesimulator -destination generic/platform=iOS\ Simulator CODE_SIGNING_ALLOWED=NO build
       - name: iPhone core tests
         run: sh platforms/ios/Tests/run-core.sh "$GITHUB_WORKSPACE"
+  apple-simulator:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/engine-data.py check
       - name: Boot an iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
@@ -256,7 +270,7 @@ jobs:
   all-tests-pass:
     name: All tests pass
     if: always()
-    needs: [changes, native, apple, android, web, windows-installer]
+    needs: [changes, native, apple-builds, apple-simulator, android, web, windows-installer]
     runs-on: ubuntu-latest
     steps:
       # A test job may be skipped when the changes job decided the pull request

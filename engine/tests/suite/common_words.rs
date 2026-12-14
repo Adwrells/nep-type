@@ -6,7 +6,7 @@ use std::collections::HashMap;
 #[test]
 fn everyday_words_come_first() {
     let mut wrong = Vec::new();
-    for line in include_str!("../../shared/fixtures/common-words.tsv").lines() {
+    for line in include_str!("../../../shared/fixtures/common-words.tsv").lines() {
         let mut fields = line.split('\t');
         let roman = fields.next().unwrap();
         let accepted: Vec<&str> = fields.collect();
