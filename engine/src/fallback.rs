@@ -388,6 +388,59 @@ pub fn trusted(word: &str, want: usize) -> Vec<(u32, String, u32)> {
         .collect()
 }
 
+/// How many Nepali word beginnings are read from unfinished letters, cheapest first.
+const OPENINGS: usize = 16;
+/// Extra cost of taking the last letter as the start of a two-letter one: dek for देख.
+const UNFINISHED_LETTER: u32 = 4;
+/// Extra cost of an h left out between a and i, as it is said: baini for बहिनी.
+const DROPPED_H: u32 = 4;
+/// `text` with ङ् or ञ् for each ं before a letter of their class, as Wikipedia mostly
+/// writes them: संचालन as सञ्चालन.
+fn formal_nasals(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match (c, rest.peek()) {
+            ('ं', Some('क'..='घ')) => out.push_str("ङ्"),
+            ('ं', Some('च'..='झ')) => out.push_str("ञ्"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+/// The Nepali word beginnings that the unfinished Roman `word` can be read as, with costs.
+pub fn openings(word: &str) -> Vec<(u32, String)> {
+    if word.is_empty() || word.len() > MAX_LETTERS || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+        return vec![];
+    }
+    let d = Dictionaries::shared();
+    let begins = |p: &str| d.trusted_starts(p) || d.everyday_starts(p);
+    // The nasal is written before the letter that decides its class, so ं alone may go on.
+    let starts = |p: &str| begins(p) || (p.contains('ं') && begins(&formal_nasals(p.trim_end_matches('ं'))));
+    // A last c is nearly always the start of ch.
+    let mut found = if word.ends_with('c') { vec![] } else { search(word, OPENINGS, starts, starts) };
+    if word.ends_with(['k', 'g', 'c', 'j', 't', 'd', 'p', 'b', 's']) {
+        let more = search(&format!("{word}h"), OPENINGS, starts, starts);
+        found.extend(more.into_iter().map(|(cost, w)| (cost + UNFINISHED_LETTER, w)));
+    }
+    if let Some(at) = word.find("ai").filter(|_| word.len() < MAX_LETTERS) {
+        let more = search(&format!("{}h{}", &word[..=at], &word[at + 1..]), OPENINGS, starts, starts);
+        found.extend(more.into_iter().map(|(cost, w)| (cost + DROPPED_H, w)));
+    }
+    found.retain(|(cost, _)| *cost < UNUSUAL);
+    for at in 0..found.len() {
+        let formal = formal_nasals(&found[at].1);
+        if found.iter().all(|(_, w)| *w != formal) && begins(&formal) {
+            found.push((found[at].0, formal));
+        }
+    }
+    found
+}
+/// `word` without the postposition or plural joined to its end, if it has one.
+pub fn without_ending(word: &str) -> Option<&str> {
+    ENDINGS.iter().chain(std::iter::once(&PLURAL)).find_map(|(ending, _)| word.strip_suffix(ending)).filter(|stem| !stem.is_empty())
+}
+
 /// Whether `target` is an ordinary reading of `word`, one that needs no unusual step.
 pub fn natural_reading(word: &str, target: &str) -> bool {
     reading_cost(word, target).is_some_and(|cost| cost < UNUSUAL)
