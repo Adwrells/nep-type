@@ -565,7 +565,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("settings_cover_the_keys", keyboard.settingsPanel?.frame == view.bounds && grid.isHidden)
         func chosen(_ label: String) -> Bool { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.accessibilityTraits.contains(.selected) == true }
         func choose(_ label: String) { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.sendActions(for: .touchUpInside) }
-        func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first } }
+        func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-haptics" } } }
+        func preview(in panel: SettingsPanel?) -> UISwitch? { panel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "keyboard-key-preview" } } }
         check("settings_show_mode", chosen("English"))
         choose("All Nepali"); check("settings_change_mode", chosen("All Nepali") && !chosen("English") && mode()?.accessibilityValue == "All Nepali")
         check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali && keyboard.settingsPanel != nil)
@@ -574,6 +575,31 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
         press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+
+        // Key preview (#88): the enlarged letter above a pressed key follows the switch.
+        clear(); size(393)
+        check("preview_on_by_default", KeyboardViewController.savedKeyPreview)
+        var previewTouch = down("e"); check("preview_shows_by_default", popup() != nil); up(previewTouch)
+        press("Keyboard settings")
+        check("settings_show_key_preview", preview(in: keyboard.settingsPanel)?.isOn == true)
+        preview(in: keyboard.settingsPanel)?.isOn = false
+        preview(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        check("settings_turn_key_preview_off", !KeyboardViewController.savedKeyPreview)
+        press("Close settings")
+        clear(); previewTouch = down("a"); check("preview_off_hides_popup", popup() == nil)
+        up(previewTouch); textIs("preview_off_still_types", "a")
+        let reloadedPreview = KeyboardViewController(); reloadedPreview.loadViewIfNeeded()
+        check("preview_off_survives_reload", !KeyboardViewController.savedKeyPreview)
+        find("Keyboard settings", in: reloadedPreview.view)?.sendActions(for: .touchUpInside)
+        check("reloaded_preview_switch_off", preview(in: reloadedPreview.settingsPanel)?.isOn == false)
+        press("Keyboard settings")
+        check("settings_keep_key_preview_off", preview(in: keyboard.settingsPanel)?.isOn == false)
+        preview(in: keyboard.settingsPanel)?.isOn = true
+        preview(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
+        check("settings_turn_key_preview_on", KeyboardViewController.savedKeyPreview)
+        press("Close settings")
+        clear(); previewTouch = down("e"); check("preview_on_shows_again", popup() != nil); up(previewTouch)
+        UserDefaults.standard.removeObject(forKey: KeyboardViewController.keyPreviewKey)
 
         // Haptics: every press taps once with Full Access and the switch on, and typing is the same without.
         clear(); size(393)

@@ -118,6 +118,12 @@ final class KeyboardViewController: UIInputViewController {
     static var savedLanguage: TypingLanguage {
         UserDefaults.standard.bool(forKey: englishKey) ? .english : savedNepaliMode
     }
+    /// Whether the enlarged letter shows above a pressed key. On until turned off (issue #88).
+    static let keyPreviewKey = "neptype.keyboard.keyPreview"
+    static var savedKeyPreview: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: keyPreviewKey) == nil || defaults.bool(forKey: keyPreviewKey)
+    }
     /// Sets the language the person picked and keeps it for the next keyboard.
     private func chooseLanguage(_ language: TypingLanguage) {
         session.setLanguage(language)
@@ -381,6 +387,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func buildGrid() {
         grid.popupContainer = view
+        grid.showsPreview = Self.savedKeyPreview
         grid.onPress = { [weak self] in
             guard let self else { return }
             self.keyTaps.tap()
@@ -598,7 +605,7 @@ final class KeyboardViewController: UIInputViewController {
         guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
         hideAllSuggestions()
         grid.cancelTouches()
-        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics)
+        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics, keyPreview: grid.showsPreview)
         panel.onPress = { [weak self] in self?.keyTaps.tap() }
         panel.onLanguage = { [weak self] in self?.setLanguage($0) }
         panel.onHaptics = { [weak self] on in
@@ -607,6 +614,11 @@ final class KeyboardViewController: UIInputViewController {
             self.refreshKeyTaps()
             // The first tap felt after turning it on shows what the setting does.
             self.keyTaps.tap()
+        }
+        panel.onKeyPreview = { [weak self] on in
+            guard let self else { return }
+            UserDefaults.standard.set(on, forKey: Self.keyPreviewKey)
+            self.grid.showsPreview = on
         }
         panel.onClose = { [weak self] in self?.hideSettings() }
         panel.translatesAutoresizingMaskIntoConstraints = false
@@ -1478,6 +1490,7 @@ private final class KeyGridView: UIView {
     private var cursorTouch: UITouch?
     private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
+    var showsPreview = true
     var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
     var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
     private var rows: [[NativeKeyButton]] = []
@@ -1652,7 +1665,7 @@ private final class KeyGridView: UIView {
     }
 
     private func showPopup(_ key: NativeKeyButton) {
-        guard let popupContainer, UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard let popupContainer, showsPreview, UIDevice.current.userInterfaceIdiom == .phone else { return }
         popup.show(for: key, in: popupContainer)
     }
 }

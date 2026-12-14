@@ -8,12 +8,13 @@ final class SettingsPanel: UIView {
     var onPress: () -> Void = {}
     var onLanguage: (TypingLanguage) -> Void = { _ in }
     var onHaptics: (Bool) -> Void = { _ in }
+    var onKeyPreview: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
 
     private var language: TypingLanguage
     private var modes: [(language: TypingLanguage, button: UIButton)] = []
 
-    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics) {
+    init(barHeight: CGFloat, language: TypingLanguage, haptics: Haptics, keyPreview: Bool) {
         self.language = language
         super.init(frame: .zero)
         backgroundColor = KeyboardColors.background
@@ -36,6 +37,12 @@ final class SettingsPanel: UIView {
         if haptics != .unavailable {
             content.setCustomSpacing(12, after: content.arrangedSubviews[1])
             content.addArrangedSubview(hapticsRow(haptics))
+        }
+        // iPads draw no preview, so the switch would do nothing there.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let above = haptics == .unavailable ? content.arrangedSubviews[1] : content.arrangedSubviews[2]
+            content.setCustomSpacing(12, after: above)
+            content.addArrangedSubview(previewRow(keyPreview))
         }
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
@@ -136,6 +143,25 @@ final class SettingsPanel: UIView {
             name.isAccessibilityElement = false
             row.addArrangedSubview(toggle)
         }
+        return row
+    }
+
+    private func previewRow(_ preview: Bool) -> UIView {
+        let name = label("Key preview", size: 16, color: KeyboardColors.text)
+        let row = UIStackView(arrangedSubviews: [name])
+        row.alignment = .center
+        row.backgroundColor = KeyboardColors.key
+        row.layer.cornerRadius = 10
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        let toggle = UISwitch()
+        toggle.isOn = preview
+        toggle.accessibilityLabel = "Key preview"
+        toggle.accessibilityIdentifier = "keyboard-key-preview"
+        toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.onKeyPreview(toggle?.isOn == true) }, for: .valueChanged)
+        name.isAccessibilityElement = false
+        row.addArrangedSubview(toggle)
         return row
     }
 
