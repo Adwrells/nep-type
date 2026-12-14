@@ -34,6 +34,7 @@ parch
 pare
 path
 paunch
+pet
 purer
 pus
 rang

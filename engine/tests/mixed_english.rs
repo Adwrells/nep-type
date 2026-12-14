@@ -49,6 +49,16 @@ fn words_of_both_languages_follow_the_context() {
 }
 
 #[test]
+fn pet_is_the_stomach_unless_the_sentence_is_english() {
+    assert_eq!(render("pet", 0), "पेट");
+    assert_eq!(render("mero pet dukhyo", 0), "मेरो पेट दुख्यो");
+    assert_eq!(render("my pet is sick", 0), "my pet is sick");
+    assert_eq!(render("i have a pet", 0), "i have a pet");
+    let choice = core::context("pet", 0).remove(0);
+    assert!(core::contextual_candidates(&choice, 0).contains(&"pet".to_string()));
+}
+
+#[test]
 fn names_and_places_are_still_nepali() {
     assert_eq!(render("paris ramro sahar ho", 0), "पेरिस राम्रो सहर हो");
     assert_eq!(render("dev", 0), "देव");
