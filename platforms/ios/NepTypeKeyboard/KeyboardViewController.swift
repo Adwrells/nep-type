@@ -66,6 +66,15 @@ final class KeyboardViewController: UIInputViewController {
     private var lastShiftTap: TimeInterval = 0
     private var page = Page.letters
     private var orderedCandidates: [String] = []
+    /// Whole words for the unfinished letters. Only a tap writes one, never Space.
+    private var completions: [String] = []
+    private var completionLookup: DispatchWorkItem?
+    /// Counts changes to the word being typed.
+    private var completionRequest = 0
+    private static let completionQueue = DispatchQueue(label: "app.neptype.completions", qos: .userInitiated)
+    /// The last completion tapped, and the session before it, while the caret stays beside the word.
+    /// `seen` once the host has reported the word: for a moment after an edit it reports older text.
+    private var tapped: (word: TappedCompletion, session: InputSession, document: UUID?, seen: Bool)?
     private var candidatePage = 0
     /// A spelling picked by paging. Nil means the first suggestion is accepted.
     private var pagedChoice: String?
@@ -531,16 +540,19 @@ final class KeyboardViewController: UIInputViewController {
     private func updateBar(literal: Bool) {
         updateCaretWord(literal: literal)
         updateFullStopChoices(literal: literal)
-        let values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
-        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? ""
-        let original = session.isComposing ? session.roman : caretRoman
+        let undo = tappedAtCaret(literal: literal)
+        var values = literal ? [] : session.isComposing ? displayedCandidates() : fullStopChoices.isEmpty ? caretPage() : fullStopChoices
+        if values.isEmpty, let undo { values = [undo.value, undo.typed] }
+        let accepted = session.isComposing ? acceptedText : fullStopChoices.first ?? caretWord?.text ?? undo?.value ?? ""
+        let original = session.isComposing ? session.roman : undo?.typed ?? caretRoman
+        let parts = completionParts
         for (index, button) in predictionButtons.enumerated() {
             guard index < values.count else {
                 button.show(nil, selected: false, original: false)
                 continue
             }
             let value = values[index]
-            button.show(value, selected: value == accepted, original: value == original)
+            button.show(value, selected: value == accepted, original: value == original, typed: parts[value])
         }
         let idle = values.isEmpty
         if modeButton.isHidden == idle { modeButton.isHidden = !idle }
@@ -695,6 +707,10 @@ final class KeyboardViewController: UIInputViewController {
     private func refreshCandidates() {
         candidatePage = 0
         pagedChoice = nil
+        completions = []
+        completionLookup?.cancel()
+        completionLookup = nil
+        completionRequest += 1
         guard session.isComposing else { orderedCandidates = []; joinedWord = nil; return }
         var values = Array(session.candidates.prefix(30))
         // A Nepali word taken up again keeps its own spelling first.
@@ -704,6 +720,41 @@ final class KeyboardViewController: UIInputViewController {
         }
         orderedCandidates = values
         addJoinedWord()
+        requestCompletions()
+    }
+
+    /// Only for a new word at the end of the text, never while a word already there is changed.
+    private var mayComplete: Bool {
+        session.isComposing && !literalField && session.language != .english && session.tail == 0 && !session.continuesNepali
+            && !textFollowsWord && joinedWord == nil && !alternatives.isEmpty
+    }
+
+    /// Looked up off the main thread, so the typed letter and its spellings never wait for it.
+    private func requestCompletions() {
+        guard mayComplete else { return }
+        let roman = session.roman, language = session.language
+        let request = completionRequest
+        let lookup = DispatchWorkItem { [weak self] in
+            let found = Transliterator().completions(for: roman, language: language)
+            guard !found.isEmpty else { return }
+            DispatchQueue.main.async { self?.showCompletions(found, request: request) }
+        }
+        completionLookup = lookup
+        Self.completionQueue.async(execute: lookup)
+    }
+
+    private func showCompletions(_ found: [String], request: Int) {
+        // An answer for older letters is dropped, and pages already turned stay as they are.
+        guard request == completionRequest, mayComplete, candidatePage == 0 else { return }
+        completions = found.filter { $0 != session.roman && !alternatives.contains($0) }
+        updateBar(literal: literalField)
+    }
+
+    /// Each completion on offer, with the part of it typed already.
+    private var completionParts: [String: String] {
+        guard !completions.isEmpty else { return [:] }
+        let spellings = alternatives
+        return Dictionary(completions.map { ($0, Completions.typedPart(of: $0, spellings: spellings)) }) { first, _ in first }
     }
 
     /// Letters typed right before a word may be a new word or the start of that one
@@ -721,24 +772,23 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var alternatives: [String] { orderedCandidates.filter { $0 != session.roman } }
-    private func candidatePageCount() -> Int { max(1, (alternatives.count + 1) / 2) }
 
     private func displayedCandidates() -> [String] {
-        [session.roman] + Array(alternatives.dropFirst(candidatePage * 2).prefix(2))
+        Completions.page(session.roman, spellings: alternatives, completions: completions, page: candidatePage)
     }
 
     private func changeCandidatePage(by offset: Int) {
         if !session.isComposing, caretWord != nil, !literalField {
-            let pages = max(1, (caretChoices.count + 1) / 2)
+            let pages = max(1, (caretOthers.count + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
             updateKeyboard()
             return
         }
         guard session.isComposing, !literalField else { return }
-        let count = candidatePageCount()
+        let count = Completions.pageCount(spellings: alternatives.count, completions: completions.count)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        pagedChoice = candidatePage == 0 ? nil : alternatives.dropFirst(candidatePage * 2).first
+        pagedChoice = candidatePage == 0 ? nil : displayedCandidates().dropFirst().first
         updateKeyboard()
     }
 
@@ -755,8 +805,10 @@ final class KeyboardViewController: UIInputViewController {
         guard !replacingWord else { return }
         hideAllSuggestions()
         if !session.isComposing, fullStopChoices.contains(value) { replaceFullStop(with: value); return }
+        if !session.isComposing, value == tapped?.word.typed { restoreTypedLetters(); return }
         if !session.isComposing { replaceCaretWord(with: value); return }
         confirmOwnership()
+        if session.isComposing, completions.contains(value) { complete(value); return }
         guard !literalField, session.isComposing, ([session.roman] + alternatives).contains(value) else { updateKeyboard(); return }
         if let joined = joinedWord, joined.value == value { joinWords(joined.after, as: value); return }
         if value != session.roman, !session.continuesNepali { remember(session.roman, value: value) }
@@ -768,16 +820,67 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboard()
     }
 
+    // MARK: - Completions
+
+    /// Writes a whole word for unfinished letters. They are not a spelling of it, so they go
+    /// into neither the saved spellings nor typedRoman.
+    private func complete(_ value: String) {
+        let before = session
+        guard mayComplete, session.complete(value) else { updateKeyboard(); return }
+        let document = compositionDocumentID
+        endComposition()
+        edit { editor.insertText(value + " ") }
+        tapped = (TappedCompletion(value: value, typed: before.roman), before, document, false)
+        automaticSpace = true
+        lastSpaceTap = 0
+        shift = shift == .locked ? .locked : .automatic
+        updateKeyboard()
+    }
+
+    /// The completion just tapped, while the caret is still beside it.
+    private func tappedAtCaret(literal: Bool) -> TappedCompletion? {
+        guard let last = tapped else { return nil }
+        guard !replacingWord else { return nil }
+        let there = last.word.written(before: editor.contextBefore, after: editor.contextAfter) != nil
+        if there { tapped?.seen = true }
+        if literal || session.isComposing || editor.hasSelection || editor.documentIdentifier != last.document
+            || (!there && (last.seen || !withinOwnEditGrace)) { tapped = nil }
+        return tapped?.word
+    }
+
+    /// A wrong tap: the typed letters come back as the word being typed.
+    private func restoreTypedLetters() {
+        guard let last = tapped, tappedAtCaret(literal: literalField) != nil else { updateKeyboard(); return }
+        tapped = nil
+        // The host may still report the text from before the tap; the word then has its space.
+        let written = last.word.written(before: editor.contextBefore, after: editor.contextAfter) ?? last.word.value + " "
+        automaticSpace = false
+        heldKeys = []
+        removeText(before: written, after: "", settleFirst: withinOwnEditGrace) { [weak self] removed in
+            guard let self else { return }
+            let held = self.heldKeys ?? []
+            self.heldKeys = nil
+            if removed {
+                self.session = last.session
+                self.compositionDocumentID = self.editor.documentIdentifier
+                self.compositionEditor = self.editor
+                self.refreshCandidates()
+                self.refreshMarked()
+            }
+            self.updateKeyboard()
+            held.forEach { $0() }
+        }
+    }
+
     // MARK: - All suggestions
 
     /// Everything the bar could show for the word being typed or the word at the caret.
     private func allSuggestions(literal: Bool) -> (values: [String], selected: String, original: String)? {
         guard !literal else { return nil }
-        if session.isComposing { return ([session.roman] + alternatives, acceptedText, session.roman) }
+        if session.isComposing { return ([session.roman] + alternatives + completions, acceptedText, session.roman) }
         guard let caretWord else { return nil }
-        let roman = caretRoman
-        let others = (roman.isEmpty || roman == caretWord.text ? [] : [roman]) + caretChoices
-        return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, roman)
+        let others = caretOthers
+        return others.isEmpty ? nil : ([caretWord.text] + others, caretWord.text, tapped?.word.typed ?? caretRoman)
     }
 
     /// The chevron appears only when the bar cannot show every suggestion.
@@ -786,7 +889,7 @@ final class KeyboardViewController: UIInputViewController {
         let count = all?.values.count ?? 0
         if let panel = candidatePanel {
             guard let all, count > 1 else { hideAllSuggestions(); return }
-            panel.show(all.values, selected: all.selected, original: all.original)
+            panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts)
         }
         let hidden = candidatePanel == nil && count <= predictionButtons.count
         if moreButton.isHidden != hidden { moreButton.isHidden = hidden }
@@ -807,7 +910,7 @@ final class KeyboardViewController: UIInputViewController {
             panel.topAnchor.constraint(equalTo: grid.topAnchor),
             panel.bottomAnchor.constraint(equalTo: grid.bottomAnchor)
         ])
-        panel.show(all.values, selected: all.selected, original: all.original)
+        panel.show(all.values, selected: all.selected, original: all.original, completions: completionParts)
         candidatePanel = panel
         grid.isHidden = true
         moreButton.setImage(UIImage(systemName: "chevron.up"), for: .normal)
@@ -849,11 +952,17 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func caretRomanFor(_ word: WordAtCaret) -> String { word.isRoman ? word.text : typedRoman[word.text] ?? "" }
 
+    /// The Roman typed for the word at the caret, then its other spellings.
+    private var caretOthers: [String] {
+        guard let caretWord else { return [] }
+        var seen: Set<String> = ["", caretWord.text]
+        return ([tapped?.word.typed ?? "", caretRoman] + caretChoices).filter { seen.insert($0).inserted }
+    }
+
     /// The word as it is, then other spellings; a word with none shows nothing.
     private func caretPage() -> [String] {
         guard let caretWord else { return [] }
-        let roman = caretRoman
-        let others = (roman.isEmpty || roman == caretWord.text ? [] : [roman]) + caretChoices
+        let others = caretOthers
         guard !others.isEmpty else { return [] }
         return [caretWord.text] + Array(others.dropFirst(candidatePage * 2).prefix(2))
     }
@@ -1271,6 +1380,7 @@ final class KeyboardViewController: UIInputViewController {
     private func setLanguage(_ mode: TypingLanguage) {
         guard !literalField else { return }
         commitAccepted(keepContext: false)
+        tapped = nil
         if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
         updateKeyboard()
@@ -1433,19 +1543,32 @@ private class NativeKeyButton: UIButton {
     }
 }
 
+extension NSAttributedString {
+    /// A whole word for unfinished letters, with the part still to be typed in a lighter colour.
+    static func completion(_ value: String, typed: String, font: UIFont) -> NSAttributedString {
+        let title = NSMutableAttributedString(string: value, attributes: [.font: font, .foregroundColor: KeyboardColors.secondaryText])
+        title.addAttribute(.foregroundColor, value: KeyboardColors.text, range: NSRange(location: 0, length: typed.utf16.count))
+        return title
+    }
+}
+
 private final class PredictionButton: NativeKeyButton {
     private(set) var value: String?
     private var touchedValue: String?
     private var touching = false
+    private var typed: String?
 
-    func show(_ newValue: String?, selected: Bool, original: Bool) {
+    /// `typed` is set for a completion: the part of it typed already.
+    func show(_ newValue: String?, selected: Bool, original: Bool, typed newTyped: String? = nil) {
         // The word exactly as typed is shown in quotes, like Apple's keyboard, so it reads
         // as "keep what I typed" rather than another spelling (#26).
         let title = newValue.map { original ? "“\($0)”" : $0 }
-        if newValue != value || title != currentTitle {
+        if newValue != value || title != currentTitle || newTyped != typed {
             value = newValue
+            typed = newTyped
             setTitle(title, for: .normal)
-            accessibilityLabel = newValue.map { "Choose " + $0 }
+            setAttributedTitle(newValue.flatMap { value in newTyped.map { .completion(value, typed: $0, font: .systemFont(ofSize: 17)) } }, for: .normal)
+            accessibilityLabel = newValue.map { (newTyped == nil ? "Choose " : "Complete as ") + $0 }
             isHidden = newValue == nil
         }
         guard newValue != nil else { return }
@@ -1453,7 +1576,7 @@ private final class PredictionButton: NativeKeyButton {
         titleLabel?.font = .systemFont(ofSize: 17, weight: selected ? .medium : .regular)
         accessibilityTraits = selected ? [.button, .selected] : .button
         accessibilityValue = selected ? "Selected" : nil
-        accessibilityHint = original ? "Keeps the Roman spelling" : "Inserts this spelling. Swipe the suggestions for more."
+        accessibilityHint = original ? "Keeps the Roman spelling" : typed != nil ? "Writes the whole word." : "Inserts this spelling. Swipe the suggestions for more."
     }
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { touching = true; touchedValue = value; return super.beginTracking(touch, with: event) }
     override func cancelTracking(with event: UIEvent?) { touching = false; super.cancelTracking(with: event) }

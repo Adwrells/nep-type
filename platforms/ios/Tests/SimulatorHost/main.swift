@@ -87,7 +87,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         host.addChild(keyboard); keyboard.view.frame = CGRect(x: 0, y: 340, width: 380, height: 271); host.view.addSubview(keyboard.view); keyboard.didMove(toParent: host)
         window.rootViewController = host; window.makeKeyAndVisible(); self.window = window
         text.becomeFirstResponder()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.run(keyboard, text) }
+        // A timer, not the main queue: work the keyboard sends to that queue must arrive while a check waits.
+        Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { _ in self.run(keyboard, text) }
     }
 
     func run(_ keyboard: KeyboardViewController, _ text: UITextView) {
@@ -153,6 +154,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let detached = KeyboardViewController(); detached.loadViewIfNeeded()
         for label in ["m", "M", "Space", "Return", "Delete"] { find(label, in: detached.view)?.sendActions(for: .touchUpInside) }
         check("survives_keys_without_document", true)
+        // UIKit delivers those keys a moment later; let them go before a field is active again.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         text.becomeFirstResponder()
 
         // Layout
@@ -389,6 +392,68 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear("me@gmil.com"); caret(5); press("a"); wait(); textIs("correct_email_types_letter", "me@gmail.com"); check("correct_email_not_converted", !keyboard.testHasComposition)
         clear("ma "); caret(3); press("e"); check("after_space_starts_new_word", marked() == "e")
         clear("male x"); caret(2); press("i"); text.selectedRange = NSRange(location: 6, length: 0); wait(0.8); check("caret_moved_during_correction_keeps_word", text.text.contains("male"))
+
+        // Whole words offered before they are fully typed (#122)
+        do {
+            let predictionRow = descendants(view).first { $0.accessibilityIdentifier == "prediction-row" }!
+            func completion() -> UIButton? { descendants(predictionRow).compactMap { $0 as? UIButton }.first { !$0.isHidden && $0.accessibilityLabel?.hasPrefix("Complete as ") == true } }
+            func offered(_ letters: String) -> [String] { Transliterator().completions(for: letters, language: .nepali) }
+            func bar() -> [String] { descendants(predictionRow).compactMap { $0 as? UIButton }.filter { !$0.isHidden && ["Choose ", "Complete as "].contains(where: ($0.accessibilityLabel ?? "").hasPrefix) }.compactMap(\.currentTitle) }
+            let spellingKeys = [KeyboardViewController.spellingsKey, KeyboardViewController.pendingSpellingsKey]
+            func savedSpellings() -> [NSDictionary] { spellingKeys.map { (UserDefaults.standard.dictionary(forKey: $0) ?? [:]) as NSDictionary } }
+            let savedBefore = savedSpellings()
+            for (letters, word) in [("namas", "नमस्ते"), ("dhany", "धन्यवाद"), ("bho", "भोलि"), ("pari", "परिवार")] {
+                check("completion_offered_\(letters)", offered(letters).contains(word))
+                clear(); write(letters)
+                let spellings = bar(); wait(0.2)
+                let best = offered(letters).first ?? "?"
+                check("completion_third_slot_\(letters)", bar() == Array(spellings.prefix(2)) + [best])
+                keyboard.testChangePage(by: 1); check("completion_moves_spelling_to_next_page_\(letters)", bar().dropFirst().first == spellings.last); keyboard.testChangePage(by: -1)
+                if let button = completion() { button.sendActions(for: .touchUpInside) }
+                textIs("completion_tap_writes_word_and_space_\(letters)", best + " ")
+                press("Space"); textIs("completion_space_not_doubled_\(letters)", best + " ")
+            }
+            check("completions_not_saved_as_spellings", savedSpellings() == savedBefore)
+            clear(); write("namas"); wait(0.2); let all = descendants(view).first { $0.accessibilityIdentifier == "all-suggestions-button" } as? UIButton
+            all?.sendActions(for: .touchUpInside)
+            check("completions_last_in_all_suggestions", keyboard.candidatePanel?.values.suffix(offered("namas").count) == offered("namas")[...])
+            if let button = keyboard.candidatePanel.flatMap({ find("Complete as नमस्ते", in: $0) }) { button.sendActions(for: .touchUpInside) }
+            textIs("completion_chosen_from_all_suggestions", "नमस्ते ")
+            // Only a tap writes one.
+            clear(); write("namas"); wait(0.2); press("Space"); textIs("space_never_writes_completion", first("namas") + " ")
+            clear(); write("namas"); wait(0.2); press("Return"); textIs("return_never_writes_completion", first("namas") + "\n")
+            clear(); write("namas"); wait(0.2); press("Numbers and symbols"); press(","); press("Space"); textIs("punctuation_never_writes_completion", first("namas") + ", ")
+            // A wrong tap, with the space and after deleting it.
+            for deleted in [false, true] {
+                let n = deleted ? "_without_space" : ""
+                clear("मेरो "); write("namas"); wait(0.2); completion()?.sendActions(for: .touchUpInside)
+                if deleted { press("Delete") }
+                check("typed_letters_stay_on_offer" + n, find("Choose namas") != nil)
+                press("Choose namas"); wait(); textIs("typed_letters_come_back" + n, "मेरो namas"); check("typed_letters_compose_again" + n, marked() == "namas")
+                press("t"); press("e"); press("Space"); textIs("typing_goes_on_after_undo" + n, "मेरो नमस्ते ")
+            }
+            clear(); write("namas"); wait(0.2); completion()?.sendActions(for: .touchUpInside); press("Choose namas"); press("t"); press("e"); wait(); textIs("keys_wait_for_typed_letters", "namaste")
+            clear(); write("namas"); wait(0.2); completion()?.sendActions(for: .touchUpInside); write("ma"); press("Space"); check("typed_letters_gone_after_next_word", find("Choose namas") == nil)
+            clear("घर ram"); caret(0); write("namas"); wait(0.2); check("no_completion_before_a_word", completion() == nil)
+            clear("नमस"); press("t"); wait(0.5); check("no_completion_while_editing_a_word", keyboard.testHasComposition && completion() == nil)
+            clear("namt"); caret(3); press("a"); wait(0.5); check("no_completion_inside_a_word", keyboard.testHasComposition && completion() == nil)
+            // A letter typed against a completed word keeps the whole word.
+            clear(); write("pari"); wait(0.2); let family = offered("pari").first ?? ""; completion()?.sendActions(for: .touchUpInside); press("Delete"); press("k"); press("o"); wait(); press("Space")
+            textIs("letter_after_completed_word_keeps_it", family + "को ")
+            // Nothing in protected fields or in English.
+            clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("namas"); wait(0.2); check("no_completion_in_literal_field", completion() == nil); textIs("literal_field_keeps_letters", "namas")
+            keyboard.testLiteralField = false; keyboard.textDidChange(nil)
+            clear(); press("Typing mode"); write("namas"); wait(0.2); check("completion_in_all_nepali", completion() != nil); clear()
+            press("Typing mode"); write("namas"); wait(0.2); check("no_completion_in_english", completion() == nil); clear(); press("Typing mode")
+            // An answer for older letters is dropped.
+            clear(); write("namas"); press("Delete"); press("Delete"); press("Delete"); press("Delete"); wait(0.2); check("late_completion_dropped", completion() == nil)
+            clear(); write("namas"); wait(0.2); size(440); capture("neptype-native-keyboard-completion.png")
+            keyboard.overrideUserInterfaceStyle = .light; capture("neptype-native-keyboard-completion-light.png"); keyboard.overrideUserInterfaceStyle = .unspecified; size(380)
+            clear()
+            check("typed_part_ends_at_whole_letter", Completions.typedPart(of: "नमस्ते", spellings: ["नमस", "नमास"]) == "नम" && Completions.typedPart(of: "नमस्ते", spellings: ["नमस्त"]) == "नम" && Completions.typedPart(of: "परिवार", spellings: ["परि"]) == "परि")
+            let tap = TappedCompletion(value: "नमस्ते", typed: "namas")
+            check("typed_letters_only_beside_word", tap.written(before: "मेरो नमस्ते ", after: "") == "नमस्ते " && tap.written(before: "नमस्ते", after: "।") == "नमस्ते" && tap.written(before: "कनमस्ते ", after: nil) == nil && tap.written(before: "नमस्ते", after: "हरू") == nil && tap.written(before: "नमस्ते घर", after: nil) == nil)
+        }
 
         // Hold Space to move the cursor
         clear("नमस्ते ab"); caret(9)
