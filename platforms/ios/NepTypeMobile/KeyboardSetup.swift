@@ -311,6 +311,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
             footer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: UITextInputMode.currentInputModeDidChangeNotification, object: nil)
         show(stage)
     }
 
@@ -637,12 +638,24 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.askForReview() }
             }
         } else if text.hasSuffix(" ") {
-            practiceHint?.text = "That was another keyboard. Hold the globe or emoji key, then choose NepType."
+            practiceHint?.text = "That was another keyboard. Hold the globe or emoji key, choose NepType, then type namaste again."
+            // Leave the word long enough to be seen, and leave anything typed since.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak field] in
+                guard let self, let field, self.stage == .practice, !self.practiceSucceeded, field.text == text else { return }
+                field.text = ""
+            }
             if !otherKeyboardLogged {
                 otherKeyboardLogged = true
                 AppAnalytics.shared.capture(.practiceOtherKeyboard)
             }
         }
+    }
+    /// iOS says that the keyboard changed, not which one is in use now, so Roman
+    /// letters left by the last one are cleared and the hint fits any keyboard.
+    @objc private func keyboardChanged() {
+        guard stage == .practice, !practiceSucceeded, let field = practiceField, field.text?.isEmpty == false else { return }
+        field.text = ""
+        practiceHint?.text = "Once NepType is chosen, type namaste, then space."
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { false }
 

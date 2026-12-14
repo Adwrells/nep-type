@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -45,12 +46,13 @@ import app.neptype.keyboard.ui.semibold
 import app.neptype.keyboard.ui.spacer
 
 /**
- * One guided screen: turn it on, come back, switch to it, type one word.
+ * One guided screen: turn it on, come back, switch to it, then type one word.
  * Android owns keyboard installation and selection; this only opens its
  * settings and picker, and never on its own.
  */
 class SetupActivity : Activity() {
-    enum class Stage { INVITE, NOT_SEEN, PRACTICE, DONE }
+    /** PICK: on, but another keyboard is in use. PRACTICE only while NepType is in use. */
+    enum class Stage { INVITE, NOT_SEEN, PICK, PRACTICE, DONE }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var setup: KeyboardSetup
@@ -63,6 +65,11 @@ class SetupActivity : Activity() {
     private lateinit var analytics: Analytics
     private var practiceField: EditText? = null
     private var practiceHint: TextView? = null
+    private var practiceLogged = false
+    /** The picker, the globe key and Settings can all change the keyboard in use. */
+    private val keyboardObserver = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean) = followKeyboard()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,13 +103,19 @@ class SetupActivity : Activity() {
         })
         edgeToEdge(root)
         setContentView(root)
-        show(if (setup.state == KeyboardSetup.State.NOT_ON) Stage.INVITE else Stage.PRACTICE)
+        show(if (setup.state == KeyboardSetup.State.NOT_ON) Stage.INVITE else pickOrPractice())
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardObserver)
+    }
+
+    override fun onDestroy() {
+        contentResolver.unregisterContentObserver(keyboardObserver)
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
         // Turned off again in Settings while this guide was open.
-        if (stage == Stage.PRACTICE && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
+        if ((stage == Stage.PICK || stage == Stage.PRACTICE) && !setup.isEnabled) { show(Stage.NOT_SEEN); return }
         if (!awaitingReturn) return
         awaitingReturn = false
         // The keyboard list can lag the app switch by a moment.
@@ -112,9 +125,31 @@ class SetupActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // The keyboard picker is a window over this one; focus returns when it closes.
-        if (hasFocus && stage == Stage.PRACTICE && setup.isSelected) {
-            practiceHint?.apply { this.text = "NepType is selected."; visibility = View.VISIBLE }
+        if (!hasFocus) return
+        followKeyboard()
+        // The keyboard cannot open while the picker still has focus, so ask again once it closes.
+        if (stage == Stage.PRACTICE) openPracticeKeyboard()
+    }
+
+    private fun openPracticeKeyboard() {
+        val field = practiceField ?: return
+        field.post {
+            field.requestFocus()
+            getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
         }
+    }
+
+    private fun pickOrPractice() = if (setup.isSelected) Stage.PRACTICE else Stage.PICK
+
+    /** Moves between choosing and practice. Each move starts with an empty practice field. */
+    private fun followKeyboard() {
+        if (stage != Stage.PICK && stage != Stage.PRACTICE) return
+        // Nepali has arrived and the last screen is on its way.
+        if (hasNepali(practiceField?.text)) return
+        val next = pickOrPractice()
+        if (next == stage) return
+        if (next == Stage.PICK) hideKeyboard()
+        show(next)
     }
 
     override fun finish() {
@@ -129,7 +164,7 @@ class SetupActivity : Activity() {
         val found = setup.isEnabled
         analytics.capture(if (found) Analytics.Event.SETUP_KEYBOARD_SEEN else Analytics.Event.SETUP_KEYBOARD_NOT_SEEN)
         if (found) setup.markOn()
-        show(if (found) Stage.PRACTICE else Stage.NOT_SEEN)
+        show(if (found) pickOrPractice() else Stage.NOT_SEEN)
     }
 
     private fun goToSettings() {
@@ -150,6 +185,7 @@ class SetupActivity : Activity() {
         when (next) {
             Stage.INVITE -> showInvite()
             Stage.NOT_SEEN -> showNotSeen()
+            Stage.PICK -> showPick()
             Stage.PRACTICE -> showPractice()
             Stage.DONE -> showDone()
         }
@@ -203,19 +239,28 @@ class SetupActivity : Activity() {
         addFooter(linkButton("Later") { finish() })
     }
 
-    private fun showPractice() {
+    private fun addKeyboardIsOn() {
         val check = ImageView(this).apply {
             setImageResource(R.drawable.ic_check_circle)
             imageTintList = ColorStateList.valueOf(SetupStyle.success)
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         }
         add(horizontal(dp(8), check, label("Keyboard is on", 16f, SetupStyle.success)))
+        // Counted once, on reaching either of the two steps that start this way.
+        if (!practiceLogged) { practiceLogged = true; analytics.capture(Analytics.Event.PRACTICE_STARTED) }
+    }
+
+    /** No practice field here: anything typed now would come from another keyboard. */
+    private fun showPick() {
+        addKeyboardIsOn()
         heading("Now pick NepType", "Tap Choose keyboard, then Nepali (Roman).")
-        analytics.capture(Analytics.Event.PRACTICE_STARTED)
-        add(primaryButton("Choose keyboard") {
-            practiceField?.requestFocus()
-            getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-        }, 16)
+        add(primaryButton("Choose keyboard") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }, 16)
+        addFooter(linkButton("Later") { finish() })
+    }
+
+    private fun showPractice() {
+        addKeyboardIsOn()
+        heading("Now try it", "NepType is selected. Type namaste, then space.")
         val field = EditText(this).apply {
             hint = "Type namaste, then space"
             setHintTextColor(Graphite.muted)
@@ -237,16 +282,13 @@ class SetupActivity : Activity() {
             })
         }
         practiceField = field
-        add(field, 12)
-        // Shown only when there is something to say: NepType picked, or another keyboard typed.
+        add(field, 16)
+        // Shown only when a word stayed in Roman.
         val hint = label("", 16f).apply { visibility = View.GONE }
         practiceHint = hint
         add(hint, 12)
         addFooter(linkButton("Later") { finish() })
-        field.post {
-            field.requestFocus()
-            getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
-        }
+        openPracticeKeyboard()
     }
 
     private fun showDone() {
@@ -306,15 +348,17 @@ class SetupActivity : Activity() {
 
     private fun practiceChanged(text: String) {
         // Nepali letters arriving is the best sign of the Nepali keyboard.
-        if (text.any { it.code in 0x0900..0x097F }) {
+        if (hasNepali(text)) {
             if (stage == Stage.PRACTICE && setup.state != KeyboardSetup.State.DONE) analytics.capture(Analytics.Event.PRACTICE_COMPLETED)
             setup.markDone()
             // Let the keyboard finish the word before the field goes away.
             main.postDelayed({ if (stage == Stage.PRACTICE) show(Stage.DONE) }, 500)
         } else if (text.endsWith(" ")) {
-            practiceHint?.apply { this.text = "That was another keyboard. Tap Choose keyboard, then Nepali (Roman)."; visibility = View.VISIBLE }
+            practiceHint?.apply { this.text = "That word stayed in English. Now type namaste, then space."; visibility = View.VISIBLE }
         }
     }
+
+    private fun hasNepali(text: CharSequence?) = text?.any { it.code in 0x0900..0x097F } == true
 
     private fun hideKeyboard() {
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
