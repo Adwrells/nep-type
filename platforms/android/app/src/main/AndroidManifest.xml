@@ -29,6 +29,8 @@
         <activity
             android:name=".app.HelpActivity"
             android:exported="false" />
+        <!-- Counts a finished share. The system calls it; other apps cannot. -->
+        <receiver android:name=".app.ShareReceiver" android:exported="false" />
         <service
             android:name=".app.KeyboardDaysJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
