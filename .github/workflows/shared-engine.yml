@@ -22,7 +22,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
+      # The engine test machines to use, as a JSON list for the native job's matrix.
+      native: ${{ steps.native.outputs.matrix }}
       apple: ${{ github.event_name != 'pull_request' || steps.filter.outputs.apple == 'true' }}
       android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
@@ -34,42 +35,66 @@ jobs:
       # With "every", a file counts for a filter only if it matches all of the
       # filter's patterns: "**" minus the folders that job never reads. Any
       # file outside those folders (including new folders) runs the job.
+      # "unread" lists what no test job reads; it is not a job itself.
       - uses: dorny/paths-filter@v3
         id: filter
         with:
           predicate-quantifier: every
           filters: |
-            native:
+            unread: &unread
               - '**'
               - '!docs/**'
+              - '!evidence/**'
               - '!launch-video/**'
+              - '!README.md'
+              - '!CLAUDE.md'
+              - '!CONTRIBUTING.md'
+            native-linux:
+              - *unread
               - '!landing-page/**'
+              - '!netlify.toml'
               - '!platforms/ios/**'
               - '!platforms/android/**'
-            apple:
-              - '**'
-              - '!docs/**'
-              - '!launch-video/**'
+            native-mac:
+              - *unread
+              - '!evaluation/**'
               - '!landing-page/**'
+              - '!netlify.toml'
+              - '!platforms/**'
+            native-windows:
+              - *unread
+              - '!evaluation/**'
+              - '!landing-page/**'
+              - '!netlify.toml'
+              - '!platforms/ios/**'
+              - '!platforms/android/**'
+              - '!platforms/linux/**'
+            apple:
+              - *unread
+              - '!evaluation/**'
+              - '!landing-page/**'
+              - '!netlify.toml'
               - '!platforms/android/**'
               - '!platforms/windows/**'
               - '!platforms/linux/**'
             android:
-              - '**'
-              - '!docs/**'
-              - '!launch-video/**'
+              - *unread
+              - '!evaluation/**'
               - '!landing-page/**'
+              - '!netlify.toml'
               - '!platforms/ios/**'
               - '!platforms/windows/**'
               - '!platforms/linux/**'
               - '!Sources/**'
               - '!Package.swift'
               - '!Package.resolved'
+            # The website tests also check the Windows installer's update settings.
             web:
-              - '**'
-              - '!docs/**'
-              - '!launch-video/**'
-              - '!platforms/**'
+              - *unread
+              - '!evaluation/**'
+              - '!platforms/ios/**'
+              - '!platforms/android/**'
+              - '!platforms/linux/**'
               - '!Sources/**'
               - '!Package.swift'
               - '!Package.resolved'
@@ -81,19 +106,41 @@ jobs:
               - '.github/workflows/**'
               - 'platforms/windows/**'
               - 'scripts/fetch-runtime-dictionary.py'
+            # Android files that shared/tests/run.sh compiles on the Mac.
+            android-binding:
+              - 'platforms/android/app/src/main/java/app/neptype/keyboard/core/SharedEngine.java'
+              - 'platforms/android/tests/SharedEngineProbe.java'
+      - name: Choose the engine test machines
+        id: native
+        env:
+          LINUX: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-linux == 'true' }}
+          MAC: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-mac == 'true' || steps.installer.outputs.android-binding == 'true' }}
+          WINDOWS: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-windows == 'true' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          machines = [
+              ("LINUX", "ubuntu-latest", "libneptype_engine.so"),
+              ("MAC", "macos-latest", "libneptype_engine.dylib"),
+              ("WINDOWS", "windows-latest", "neptype_engine.dll"),
+          ]
+          print("matrix=" + json.dumps([{"os": system, "library": f"engine/target/release/{library}"}
+                                        for name, system, library in machines if os.environ[name] == "true"]))
+          PY
+  # Runs on every change: it reads the engine, iPhone, Android and website folders.
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every app uses the shared engine
+        run: python3 scripts/check-shared-engine.py
   native:
     needs: changes
-    if: needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.native != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            library: engine/target/release/libneptype_engine.so
-          - os: macos-latest
-            library: engine/target/release/libneptype_engine.dylib
-          - os: windows-latest
-            library: engine/target/release/neptype_engine.dll
+        include: ${{ fromJSON(needs.changes.outputs.native) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -147,11 +194,9 @@ jobs:
           bash tools/build-hygiene/tests.sh "$GITHUB_WORKSPACE/build/NepType Input.app"
           swift build --disable-sandbox --package-path portable-core
           python3 -m unittest discover -s tools/fresh-build/tests -v
-      - name: Repository guards (shared engine only, fresh-build safety)
+      - name: Fresh-build safety
         if: runner.os == 'Linux'
-        run: |
-          python scripts/check-shared-engine.py
-          python -m unittest discover -s tools/fresh-build/tests -v
+        run: python -m unittest discover -s tools/fresh-build/tests -v
       - if: runner.os == 'Linux'
         run: |
           NEPTYPE_TEST_CORE="$GITHUB_WORKSPACE/engine/target/release/neptype-conformance" bash platforms/windows/tests/run.sh
@@ -270,7 +315,7 @@ jobs:
   all-tests-pass:
     name: All tests pass
     if: always()
-    needs: [changes, native, apple-builds, apple-simulator, android, web, windows-installer]
+    needs: [changes, guards, native, apple-builds, apple-simulator, android, web, windows-installer]
     runs-on: ubuntu-latest
     steps:
       # A test job may be skipped when the changes job decided the pull request
