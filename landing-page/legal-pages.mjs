@@ -7,11 +7,15 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "Updated November 6, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
+          "Updated December 14, 2026. This policy covers neptype.com and the NepType apps, developed by Anup Dhakal and contributors."
         ],
         [
           "Your typing",
           "NepType converts text on your device. We do not send your typed text, converted output, spelling suggestions or clipboard contents to our analytics provider. You do not need an account to type."
+        ],
+        [
+          "Reports you send",
+          "If NepType gives a wrong word, you can choose to send us a report. Nothing is sent until you press Send. The report contains what the form shows: the word you typed, what NepType gave and, if you add them, the right word, your sentence and a comment. It also includes the platform, typing mode, app version when known, and the time. We do not store your name, account, IP address or a device identifier with it. Reports are kept in private storage at Netlify, which hosts this website, and in a private project on GitHub that the public cannot see. We use them only to fix and improve NepType. They are not linked to you, so please leave out names and private details."
         ],
         [
           "The iPhone and iPad keyboard",
@@ -102,11 +106,15 @@ export const legalPages = {
       "sections": [
         [
           "",
-          "अद्यावधिक: ६ नोभेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
+          "अद्यावधिक: १४ डिसेम्बर २०२६। यो नीति अनुप ढकाल र योगदानकर्ताहरूले बनाएको neptype.com र NepType एपहरूमा लागू हुन्छ।"
         ],
         [
           "तपाईंको लेखाइ",
           "NepType ले पाठ तपाईंको उपकरणमै रूपान्तरण गर्छ। लेखेको पाठ, तयार पाठ, हिज्जे सुझाव र क्लिपबोर्डका सामग्री एनालिटिक्समा पठाउँदैनौँ। टाइप गर्न खाता चाहिँदैन।"
+        ],
+        [
+          "तपाईंले पठाएका रिपोर्ट",
+          "NepType ले शब्द नमिलाए तपाईं चाहनुभयो भने रिपोर्ट पठाउन सक्नुहुन्छ। “पठाउनुहोस्” नथिचेसम्म केही पठाइँदैन। रिपोर्टमा फारममा देखिएको कुरा हुन्छ: तपाईंले लेखेको शब्द, NepType ले दिएको शब्द र तपाईंले थपेमा सही शब्द, वाक्य र टिप्पणी। प्लेटफर्म, लेखाइको मोड, थाहा भएमा एपको संस्करण र समय पनि राखिन्छ। नाम, खाता, IP ठेगाना वा उपकरणको परिचायक राख्दैनौँ। रिपोर्ट यो वेबसाइट चलाउने Netlify को निजी भण्डारमा र GitHub को निजी परियोजनामा रहन्छ, जुन अरूले देख्न सक्दैनन्। यसलाई NepType सुधार्न मात्र प्रयोग गर्छौँ। रिपोर्ट तपाईंसँग जोडिँदैन, त्यसैले नाम र निजी विवरण नलेख्नुहोस्।"
         ],
         [
           "iPhone र iPad किबोर्ड",

@@ -571,11 +571,11 @@ class NepTypeInputController: IMKInputController {
         menu.addItem(english)
         menu.addItem(allNepali)
         menu.addItem(.separator())
-        let remember = NSMenuItem(title: "Remember app language on this Mac", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
+        let remember = NSMenuItem(title: "Remember my language for each app", action: #selector(toggleModePersistence(_:)), keyEquivalent: "")
         remember.target = self
         remember.state = SharedModeMemory.instance.persistenceEnabled ? .on : .off
         menu.addItem(remember)
-        let privacy = NSMenuItem(title: "Local hashed app IDs · turning off clears saved choices", action: nil, keyEquivalent: "")
+        let privacy = NSMenuItem(title: "Saved only on this Mac. Turn off to erase.", action: nil, keyEquivalent: "")
         privacy.isEnabled = false
         menu.addItem(privacy)
         let hint = NSMenuItem(title: activationBlocked ? "Input paused: composition ownership unresolved" : "Option-Z: English on/off · Option-Shift-Z: Nepali + EN / All Nepali", action: nil, keyEquivalent: "")
