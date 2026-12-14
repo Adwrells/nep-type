@@ -38,6 +38,10 @@ class KeyboardColors(dark: Boolean) {
     val secondaryText = if (dark) gray(166) else gray(97)
     val divider = if (dark) gray(64) else gray(166)
     val selectedPrediction = if (dark) gray(61) else Color.WHITE
+    /** Behind the three typing modes in the settings panel. */
+    val settingsTrack = if (dark) gray(43) else Color.rgb(221, 224, 230)
+    /** The switch when off, and the lines between rows in the settings panel. */
+    val settingsOff = if (dark) gray(110) else gray(166)
     val popup = if (dark) gray(92) else Color.WHITE
     val pressed = if (dark) gray(122) else gray(230)
     val shadow = if (dark) Color.argb(60, 0, 0, 0) else Color.argb(80, 0, 0, 0)
