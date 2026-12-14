@@ -1,16 +1,14 @@
 package app.neptype.keyboard.ime
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -21,9 +19,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.PopupWindow
-import android.widget.TextView
+import app.neptype.keyboard.app.MainActivity
 import app.neptype.keyboard.core.InputSession
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
@@ -110,8 +106,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var shownUppercase: Boolean? = null
     private var candidatePanel: CandidatePanel? = null
     private var emojiPanel: EmojiPanel? = null
-    private var optionsMenu: PopupWindow? = null
-    private var menuGeneration = 0
+    private var settingsPanel: SettingsPanel? = null
     private var deleting = false
     private val deleteRepeat = object : Runnable {
         override fun run() { if (deleting) { deleteKey(); handler.postDelayed(this, 80) } }
@@ -273,7 +268,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             keyboard?.colors = palette
             root?.setBackgroundColor(palette.background)
             matchNavigationButtons(isDark)
-            hideAllSuggestions(); hideEmoji()
+            hideAllSuggestions(); hideEmoji(); hideSettings()
         }
         page = Page.LETTERS
         if (!restarting) session.setLanguage(savedLanguage)
@@ -284,7 +279,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         hideAllSuggestions()
         stopDeleting()
         hideEmoji()
-        hideOptions()
+        hideSettings()
         keyboard?.cancelTouches()
         stopCursor()
         releaseComposition()
@@ -348,7 +343,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateKeyboard() {
         val view = keyboard ?: return
         val literal = literalField
-        if (literal) hideEmoji()
+        if (literal) { hideEmoji(); hideSettings() }
         emojiKey.enabled = !literal
         updateBar(view, literal)
         // The engine still picks the mark: short forms such as डा. keep the plain full stop.
@@ -375,11 +370,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
-        view.languageEnabled = !literal
-        val menu = if (literal) "literal" else "${session.language}-${session.isComposing}-${if (session.isComposing) candidatePageCount() else 0}-$candidatePage"
-        if (menu != menuState) { menuState = menu; menuGeneration++; hideOptions() }
     }
-    private var menuState = ""
 
     private fun updatePage(view: KeyboardView) {
         // A second globe would take room from Space, so ours shows only when Android draws none.
@@ -409,80 +400,42 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
-    // MARK: - Options menu (touch and hold the language key)
+    // MARK: - Settings (the gear in the bar)
 
-    private fun showOptions() {
-        val anchor = root ?: return
+    /** Opens over the keys, so the app and its text field stay as they are. */
+    private fun showSettings() {
+        val frame = root ?: return
         val view = keyboard ?: return
         val palette = colors ?: return
-        if (literalField) return
-        hideOptions()
-        val generation = menuGeneration
-        data class Item(val title: String, val subtitle: String?, val checked: Boolean, val action: () -> Unit)
-        val items = ArrayList<Item>()
-        if (!session.isComposing) {
-            items += Item("Nepali + EN", "Nepali, English words stay English", session.language == TypingLanguage.NEPALI) { setNepaliMode(TypingLanguage.NEPALI) }
-            items += Item("All Nepali", "Every word in Nepali", session.language == TypingLanguage.ALL_NEPALI) { setNepaliMode(TypingLanguage.ALL_NEPALI) }
-            items += Item("Move cursor left", null, false) { moveCursor(-1); updateKeyboard() }
-            items += Item("Move cursor right", null, false) { moveCursor(1); updateKeyboard() }
-            items += Item("Switch keyboard", null, false) { onGlobeHold() }
-        } else if (candidatePageCount() > 1) {
-            val position = "Page ${candidatePage + 1} of ${candidatePageCount()}"
-            items += Item("Previous suggestions", position, false) { changeCandidatePage(-1) }
-            items += Item("More suggestions", position, false) { changeCandidatePage(1) }
-        }
-        if (items.isEmpty()) return
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val fill = palette.popup
-            background = GradientDrawable().apply { setColor(fill); cornerRadius = dpf(13f) }
-            elevation = dpf(8f)
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        list.addView(TextView(this).apply {
-            text = "Keyboard options"; textSize = 13f; setTextColor(palette.secondaryText)
-            setPadding(dp(16), dp(4), dp(16), dp(6))
+        if (settingsPanel != null || literalField || session.isComposing) return
+        hideAllSuggestions()
+        view.cancelTouches()
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, object : SettingsPanel.Listener {
+            override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
+            override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
+            override fun onOpenApp() = openApp()
+            override fun onClose() = hideSettings()
         })
-        for (item in items) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(9), dp(16), dp(9))
-                minimumHeight = dp(44)
-                isClickable = true
-                contentDescription = listOfNotNull(item.title, item.subtitle, if (item.checked) "selected" else null).joinToString(", ")
-                setOnClickListener {
-                    hideOptions()
-                    // A menu opened for an earlier word must not act on this one.
-                    if (menuGeneration == generation && !literalField) item.action()
-                }
-            }
-            row.addView(TextView(this).apply {
-                text = (if (item.checked) "✓  " else "") + item.title
-                textSize = 17f; setTextColor(palette.text)
-            })
-            item.subtitle?.let { sub ->
-                row.addView(TextView(this).apply {
-                    text = sub; textSize = 13f; setTextColor(palette.secondaryText)
-                    if (item.checked) setPadding(dp(22), 0, 0, 0)
-                })
-            }
-            list.addView(row)
-        }
-        val width = minOf(dp(280), anchor.width - dp(16))
-        val popup = PopupWindow(list, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
-        popup.isOutsideTouchable = true
-        popup.elevation = dpf(8f)
-        list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        val location = IntArray(2)
-        view.getLocationInWindow(location)
-        val language = view.languageAnchor()
-        val x = location[0] + (language.right - width).toInt().coerceAtLeast(dp(8))
-        val y = location[1] + view.barHeight.toInt()
-        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
-        optionsMenu = popup
+        frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.height))
+        view.keysHidden = true
+        view.barHidden = true
+        settingsPanel = panel
     }
 
-    private fun hideOptions() { optionsMenu?.dismiss(); optionsMenu = null }
+    private fun hideSettings() {
+        val panel = settingsPanel ?: return
+        root?.removeView(panel)
+        settingsPanel = null
+        keyboard?.keysHidden = false
+        keyboard?.barHidden = false
+        updateKeyboard()
+    }
+
+    private fun openApp() {
+        hideSettings()
+        // Before the phone is first unlocked the app cannot open, and the keyboard carries on.
+        runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 
     // MARK: - Emoji
 
@@ -985,23 +938,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     // MARK: - Language
 
-    /** The language key steps through Nepali + EN, All Nepali and English, then back. */
-    override fun onLanguageTap() {
+    /** The mode name in the bar steps through Nepali + EN, All Nepali and English, then back. */
+    override fun onModeTap() = setLanguage(when (session.language) {
+        TypingLanguage.NEPALI -> TypingLanguage.ALL_NEPALI
+        TypingLanguage.ALL_NEPALI -> TypingLanguage.ENGLISH
+        TypingLanguage.ENGLISH -> TypingLanguage.NEPALI
+    })
+
+    override fun onSettingsTap() = showSettings()
+
+    /** Picks a typing mode and keeps it across apps and keyboard restarts. */
+    private fun setLanguage(mode: TypingLanguage) {
         if (literalField) return
         commitAccepted(keepContext = false)
-        when (session.language) {
-            TypingLanguage.NEPALI -> setNepaliMode(TypingLanguage.ALL_NEPALI)
-            TypingLanguage.ALL_NEPALI -> { chooseLanguage(TypingLanguage.ENGLISH); updateKeyboard(); announce(modeName(TypingLanguage.ENGLISH)) }
-            TypingLanguage.ENGLISH -> setNepaliMode(TypingLanguage.NEPALI)
-        }
-    }
-
-    override fun onLanguageHold() = showOptions()
-
-    /** Picks Nepali + EN or All Nepali and keeps it across apps and keyboard restarts. */
-    private fun setNepaliMode(mode: TypingLanguage) {
-        if (mode == TypingLanguage.ENGLISH || session.isComposing) return
-        prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
+        if (mode != TypingLanguage.ENGLISH) prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
         chooseLanguage(mode)
         updateKeyboard()
         announce(modeName(mode))

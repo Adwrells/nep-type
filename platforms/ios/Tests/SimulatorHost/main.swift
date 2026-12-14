@@ -70,13 +70,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             if let b = view as? UIButton, b.accessibilityLabel == label { return b }
             return view.subviews.lazy.compactMap { find(label, in: $0) }.first
         }
-        func command(_ label: String, in root: UIView = keyboard.view) -> (UIButton, UIAction)? {
-            if let button = root as? UIButton, let action = button.menu?.children.compactMap({ $0 as? UIAction }).first(where: { $0.title == label }) { return (button, action) }
-            return root.subviews.lazy.compactMap { command(label, in: $0) }.first
-        }
         func press(_ label: String) {
             if let button = find(label) { button.sendActions(for: .touchUpInside) }
-            else if let (button, action) = command(label) { button.sendAction(action) }
             else { results["missing_" + label] = false }
         }
         func write(_ string: String) { for char in string { press(String(char)) } }
@@ -259,9 +254,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
 
         // Double space
         clear(); write("ma"); press("Space"); press("Space"); textIs("double_space_nepali_full_stop", first("ma") + "। ")
-        clear(); press("Switch language"); press("Switch language"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
-        check("language_english", find("Switch language")?.accessibilityValue == "English")
-        press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Switch language")
+        clear(); press("Typing mode"); press("Typing mode"); write("ok"); press("Space"); press("Space"); textIs("double_space_english_full_stop", "ok. ")
+        check("language_english", find("Typing mode")?.accessibilityValue == "English")
+        press("Delete"); press("Delete"); textIs("english_delete", "ok"); press("Typing mode")
 
         // Delete, stale suggestion, paging
         clear(); write("ma"); press("Delete"); textIs("delete_one_letter", "m"); press("Delete"); textIs("delete_whole_word", ""); check("composition_ended", !keyboard.testHasComposition)
@@ -270,13 +265,11 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let suggestion = find("Choose म")
         _ = suggestion?.beginTracking(FakeTouch(.zero, in: view), with: nil)
         press("n"); suggestion?.sendActions(for: .touchUpInside); textIs("suggestion_changed_under_finger_ignored", "man")
-        check("paging_available", command("More suggestions") != nil)
-        let oldMore = command("More suggestions")
-        press("More suggestions"); check("page_advances", command("More suggestions")?.1.subtitle?.hasPrefix("Page 2") == true)
+        func shown() -> [String] { descendants(view).compactMap { $0 as? UIButton }.filter { !$0.isHidden && $0.accessibilityLabel?.hasPrefix("Choose ") == true }.compactMap(\.currentTitle) }
+        let firstPage = shown()
+        keyboard.testChangePage(by: 1); check("page_advances", shown() != firstPage && shown().first == firstPage.first)
         let paged = descendants(view).compactMap { $0 as? UIButton }.first { $0.accessibilityTraits.contains(.selected) && !$0.isHidden }
         check("paged_selection_visible", paged != nil); let pagedWord = paged?.currentTitle ?? "?"
-        if let (button, action) = oldMore { button.sendAction(action) }
-        check("stale_page_tap_ignored", command("More suggestions")?.1.subtitle?.hasPrefix("Page 2") == true)
         press("Space"); textIs("space_accepts_visible_paged_choice", pagedWord + " ")
 
         // Symbols
@@ -317,7 +310,8 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
             keyboard.testLiteralField = false; keyboard.testEditor = ViewEditor(text); secret.removeFromSuperview(); text.becomeFirstResponder()
         }
         clear(); keyboard.testLiteralField = true; keyboard.textDidChange(nil); write("ma"); textIs("literal_field_types_letters", "ma")
-        check("literal_disables_switch", find("Switch language")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil && command("All Nepali") == nil)
+        check("literal_disables_switch", find("Typing mode")?.isEnabled == false); check("literal_no_suggestions", find("Choose ma") == nil)
+        check("literal_hides_settings", find("Keyboard settings")?.isHidden == true); press("Keyboard settings"); check("literal_blocks_settings", keyboard.settingsPanel == nil)
         keyboard.testLiteralField = false; keyboard.textDidChange(nil)
         check("url_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .URL))
         check("email_trait_is_literal", KeyboardViewController.requiresLiteralInput(secure: false, content: nil, keyboard: .emailAddress))
@@ -420,40 +414,43 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         size(380)
 
         // Cursor controls
-        clear("ab"); press("Switch language"); press("Switch language"); press("Move cursor left"); press("x"); press("Move cursor right"); press("y"); textIs("cursor_buttons", "axby")
-        clear("a🙂b"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
-        clear("aकिब"); press("Move cursor left"); press("Move cursor left"); press("x"); textIs("cursor_crosses_devanagari", "axकिब")
+        clear("ab"); press("Typing mode"); press("Typing mode"); keyboard.testMoveCursor(-1); press("x"); keyboard.testMoveCursor(1); press("y"); textIs("cursor_moves", "axby")
+        clear("a🙂b"); keyboard.testMoveCursor(-1); keyboard.testMoveCursor(-1); press("x"); textIs("cursor_crosses_emoji", "ax🙂b")
+        clear("aकिब"); keyboard.testMoveCursor(-1); keyboard.testMoveCursor(-1); press("x"); textIs("cursor_crosses_devanagari", "axकिब")
         (keyboard.testEditor as? ViewEditor)?.hideContext = true
-        let before = text.selectedRange; press("Move cursor left"); check("cursor_without_context_stays", text.selectedRange == before)
+        let before = text.selectedRange; keyboard.testMoveCursor(-1); check("cursor_without_context_stays", text.selectedRange == before)
         (keyboard.testEditor as? ViewEditor)?.hideContext = false
-        press("Switch language")
-        let oldCursor = command("Move cursor left"); write("ma"); let caret = text.selectedRange
-        if let (button, action) = oldCursor { button.sendAction(action) }
-        check("stale_cursor_ignored", text.selectedRange == caret && keyboard.testHasComposition)
+        press("Typing mode")
+        write("ma"); let caret = text.selectedRange; keyboard.testMoveCursor(-1)
+        check("cursor_stays_in_word", text.selectedRange == caret && keyboard.testHasComposition)
 
         // All Nepali
         func mode(in root: UIView = keyboard.view) -> UIButton? { descendants(root).first { $0.accessibilityIdentifier == "typing-mode" } as? UIButton }
-        func language(in root: UIView = keyboard.view) -> String? { find("Switch language", in: root)?.accessibilityValue }
+        func language(in root: UIView = keyboard.view) -> String? { find("Typing mode", in: root)?.accessibilityValue }
         clear(); check("mode_starts_nepali_en", mode()?.accessibilityValue == "Nepali + EN" && !(mode()?.isHidden ?? true))
-        check("mode_label_not_a_control", mode()?.isUserInteractionEnabled == false)
-        press("All Nepali"); check("all_nepali_on", command("All Nepali")?.1.state == .on && command("Nepali + EN")?.1.state == .off)
+        check("mode_and_gear_shown", mode()?.isUserInteractionEnabled == true && find("Keyboard settings")?.isHidden == false)
+        let fresh = KeyboardViewController(); fresh.loadViewIfNeeded()
+        check("no_dividers_behind_mode", descendants(fresh.view).filter { $0.accessibilityIdentifier == "suggestion-divider" }.map(\.isHidden) == [true, true])
+        check("mode_centred", abs(rect(mode()!).midX - view.bounds.midX) < 1)
+        press("Typing mode")
         check("all_nepali_named_in_bar", mode()?.accessibilityValue == "All Nepali")
         var session = InputSession(); session.setLanguage(.allNepali); _ = session.append("office")
-        write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true)
+        write("office"); check("mode_hidden_while_suggesting", mode()?.isHidden == true && find("Keyboard settings")?.isHidden == true)
+        press("Keyboard settings"); check("settings_wait_for_the_word", keyboard.settingsPanel == nil && keyboard.testHasComposition)
         press("Space"); textIs("all_nepali_space", (session.candidates.first ?? "") + " ")
-        // The language key steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
-        press("Switch language"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
-        press("Switch language"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
-        press("Switch language"); check("nepali_en_to_all_nepali", language() == "All Nepali" && mode()?.accessibilityValue == "All Nepali")
+        // The mode name steps Nepali + EN -> All Nepali -> English -> Nepali + EN.
+        press("Typing mode"); check("all_nepali_to_english", language() == "English" && mode()?.accessibilityValue == "English")
+        press("Typing mode"); check("english_to_nepali_en", language() == "Nepali + EN" && mode()?.accessibilityValue == "Nepali + EN")
+        press("Typing mode"); check("nepali_en_to_all_nepali", language() == "All Nepali" && mode()?.accessibilityValue == "All Nepali")
         // A new keyboard (iOS reloads it often) starts in the mode last picked.
         let reloaded = KeyboardViewController(); reloaded.loadViewIfNeeded()
         check("all_nepali_survives_reload", language(in: reloaded.view) == "All Nepali")
         size(440); capture("neptype-native-keyboard-typing-mode.png"); size(380)
-        press("Switch language"); check("bar_names_english", mode()?.accessibilityValue == "English")
-        // Issue #19: English, once picked, survives a reload, and the key moves on to Nepali + EN.
+        press("Typing mode"); check("bar_names_english", mode()?.accessibilityValue == "English")
+        // Issue #19: English, once picked, survives a reload, and the mode name moves on to Nepali + EN.
         let reloadedEnglish = KeyboardViewController(); reloadedEnglish.loadViewIfNeeded()
         check("english_survives_reload", language(in: reloadedEnglish.view) == "English")
-        find("Switch language", in: reloadedEnglish.view)?.sendActions(for: .touchUpInside)
+        find("Typing mode", in: reloadedEnglish.view)?.sendActions(for: .touchUpInside)
         check("reloaded_english_steps_to_nepali_en", language(in: reloadedEnglish.view) == "Nepali + EN")
         let reloadedNepali = KeyboardViewController(); reloadedNepali.loadViewIfNeeded()
         check("leaving_english_survives_reload", language(in: reloadedNepali.view) == "Nepali + EN")
@@ -462,11 +459,24 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         check("literal_field_keeps_saved_language", language(in: afterLiteral.view) == "Nepali + EN")
         // This keyboard is still in English from before the reloads.
         check("open_keyboard_still_english", mode()?.accessibilityValue == "English")
-        press("All Nepali"); check("menu_english_to_all_nepali", mode()?.accessibilityValue == "All Nepali")
-        press("Nepali + EN"); check("menu_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
+
+        // Settings (#109)
+        clear("ab "); press("Keyboard settings"); size(380)
+        check("settings_cover_the_keys", keyboard.settingsPanel?.frame == view.bounds && grid.isHidden)
+        func chosen(_ label: String) -> Bool { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.accessibilityTraits.contains(.selected) == true }
+        func choose(_ label: String) { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UIButton }.first { $0.currentTitle == label } }?.sendActions(for: .touchUpInside) }
+        func haptics() -> UISwitch? { keyboard.settingsPanel.flatMap { descendants($0).compactMap { $0 as? UISwitch }.first } }
+        check("settings_show_mode", chosen("English"))
+        choose("All Nepali"); check("settings_change_mode", chosen("All Nepali") && !chosen("English") && mode()?.accessibilityValue == "All Nepali")
+        check("settings_mode_saved", KeyboardViewController.savedLanguage == .allNepali && keyboard.settingsPanel != nil)
+        choose("Nepali + EN"); check("settings_back_to_nepali_en", mode()?.accessibilityValue == "Nepali + EN")
+        check("settings_fit_narrow", fits(320)); size(380)
+        press("Close settings"); check("settings_close", keyboard.settingsPanel == nil && !grid.isHidden); textIs("settings_keep_text", "ab ")
+        press("Keyboard settings"); keyboard.testLiteralField = true; keyboard.textDidChange(nil); check("literal_field_closes_settings", keyboard.settingsPanel == nil)
+        keyboard.testLiteralField = false; keyboard.textDidChange(nil)
 
         // Haptics: every press taps once with Full Access and the switch on, and typing is the same without.
-        clear(); size(393); press("Nepali + EN")
+        clear(); size(393)
         let tapSuite = "app.neptype.simulatorhost.taps", tapDefaults = UserDefaults(suiteName: tapSuite)!
         tapDefaults.removePersistentDomain(forName: tapSuite)
         let tapSettings = KeyTapSettings(defaults: tapDefaults)
@@ -475,10 +485,17 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         func typed(_ labels: [String]) -> Int { taps = 0; for label in labels { up(down(label)) }; return taps }
         keyboard.testFullAccess = false; keyboard.refreshKeyTaps()
         check("no_taps_without_full_access", typed(["m", "a"]) == 0 && tapSettings.access == .off)
+        clear(); press("Keyboard settings"); check("no_haptics_switch_without_full_access", keyboard.settingsPanel != nil && haptics() == nil)
+        size(393); capture("neptype-native-keyboard-settings-no-access.png"); press("Close settings")
         clear(); keyboard.testFullAccess = true; keyboard.refreshKeyTaps()
         check("keyboard_notes_full_access", tapSettings.access == .on)
         check("one_tap_per_key", typed(["m", "a", "Space", "Delete", "Return"]) == 5)
-        taps = 0; find("Switch language")?.sendActions(for: .touchDown); check("bar_button_taps", taps == 1)
+        clear(); taps = 0; find("Typing mode")?.sendActions(for: .touchDown); check("bar_button_taps", taps == 1)
+        press("Keyboard settings"); size(393); capture("neptype-native-keyboard-settings.png")
+        haptics()?.isOn = false; haptics()?.sendActions(for: .valueChanged)
+        check("settings_turn_haptics_off", !tapSettings.isEnabled); taps = 0; find("Close settings")?.sendActions(for: .touchDown); check("haptics_off_at_once", taps == 0)
+        haptics()?.isOn = true; haptics()?.sendActions(for: .valueChanged); check("settings_turn_haptics_on", tapSettings.isEnabled && taps == 1)
+        press("Close settings")
         tapSettings.isEnabled = false; keyboard.refreshKeyTaps()
         check("no_taps_with_switch_off", typed(["m", "a"]) == 0)
         tapDefaults.removePersistentDomain(forName: tapSuite)
