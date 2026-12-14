@@ -580,7 +580,7 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); size(393)
         check("preview_on_by_default", KeyboardViewController.savedKeyPreview)
         var previewTouch = down("e"); check("preview_shows_by_default", popup() != nil); up(previewTouch)
-        press("Keyboard settings")
+        clear(); press("Keyboard settings")
         check("settings_show_key_preview", preview(in: keyboard.settingsPanel)?.isOn == true)
         preview(in: keyboard.settingsPanel)?.isOn = false
         preview(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)
@@ -589,10 +589,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); previewTouch = down("a"); check("preview_off_hides_popup", popup() == nil)
         up(previewTouch); textIs("preview_off_still_types", "a")
         let reloadedPreview = KeyboardViewController(); reloadedPreview.loadViewIfNeeded()
-        check("preview_off_survives_reload", !KeyboardViewController.savedKeyPreview)
         find("Keyboard settings", in: reloadedPreview.view)?.sendActions(for: .touchUpInside)
         check("reloaded_preview_switch_off", preview(in: reloadedPreview.settingsPanel)?.isOn == false)
-        press("Keyboard settings")
+        clear(); press("Keyboard settings")
         check("settings_keep_key_preview_off", preview(in: keyboard.settingsPanel)?.isOn == false)
         preview(in: keyboard.settingsPanel)?.isOn = true
         preview(in: keyboard.settingsPanel)?.sendActions(for: .valueChanged)

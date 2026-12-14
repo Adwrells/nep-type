@@ -121,8 +121,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Whether the enlarged letter shows above a pressed key. On until turned off (issue #88).
     static let keyPreviewKey = "neptype.keyboard.keyPreview"
     static var savedKeyPreview: Bool {
-        let defaults = UserDefaults.standard
-        return defaults.object(forKey: keyPreviewKey) == nil || defaults.bool(forKey: keyPreviewKey)
+        (UserDefaults.standard.object(forKey: keyPreviewKey) as? Bool) ?? true
     }
     /// Sets the language the person picked and keeps it for the next keyboard.
     private func chooseLanguage(_ language: TypingLanguage) {
