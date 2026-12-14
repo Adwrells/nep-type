@@ -1337,6 +1337,11 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
         .iter()
         .map(|w| {
             let key = w.text.to_lowercase();
+            // In Nepali + EN an English word that is no Nepali word stays in Roman letters
+            // whatever is around it, and is no sign that its neighbours are Nepali.
+            if mode == 0 && !w.literal && d.stays_english(&key) {
+                return Evidence { e: 5, n: 0, ea: false, loan: false, english: true, nepali: false, na: false, preferred: None };
+            }
             let curated = d.lexicon.get(&key);
             let common = d.common.contains(&key);
             let known = common || d.known(&key);
@@ -1449,11 +1454,11 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     preferred: w.text.clone(),
                     uncertain: false,
                 }
-            } else if d.common.contains(&key) {
+            } else if d.common.contains(&key) || (mode == 0 && d.stays_english(&key)) {
                 Choice {
                     token: w.clone(),
                     preferred: w.text.clone(),
-                    uncertain: true,
+                    uncertain: d.common.contains(&key),
                 }
             } else {
                 let (mut e, mut n) = (item.e, item.n);
@@ -1522,6 +1527,14 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                             .lexicon
                             .get(&key)
                             .is_some_and(|v| v.iter().collect::<HashSet<_>>().len() > 1),
+                    }
+                } else if mode == 0 && item.e == 0 && item.preferred.is_some() {
+                    // A Nepali word no English list has stays Nepali next to an English word
+                    // (mero wifi chaldaina is मेरो wifi चल्दैन).
+                    Choice {
+                        token: w.clone(),
+                        preferred: item.preferred.clone().unwrap(),
+                        uncertain: true,
                     }
                 } else {
                     Choice {
@@ -1598,7 +1611,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
             .zip(&choices)
             .map(|(w, c)| {
                 let key = w.text.to_lowercase();
-                if w.literal || native(&c.preferred) || w.text != key || english_spelling(&key).is_some() {
+                if w.literal || native(&c.preferred) || w.text != key || english_spelling(&key).is_some() || d.stays_english(&key) {
                     return None;
                 }
                 let options = base(&key);

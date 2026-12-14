@@ -64,6 +64,10 @@ pub const MANIFEST: &str = include_str!("../data/manifest.json");
 pub static TRUSTED: &str = include_str!("../data/trusted-words.tsv");
 /// Common English words (SCOWL sizes 10-35), sorted; built by scripts/build-english-common.py.
 pub static ENGLISH_COMMON: &str = include_str!("../data/english-common-words.txt");
+/// Apps, brands, technology and other everyday English words the common list lacks, sorted.
+pub static ENGLISH_EVERYDAY: &str = include_str!("../data/english-everyday-words.txt");
+/// Common English words that are also everyday Nepali words (din, man, her), sorted.
+pub static ENGLISH_OR_NEPALI: &str = include_str!("../data/english-or-nepali-words.txt");
 /// English words as written in Nepali (स्कुल for school), from CMUdict pronunciations;
 /// built by scripts/build-english-nepali.py.
 pub static ENGLISH_NEPALI: &str = include_str!("../data/english-nepali.tsv");
@@ -259,6 +263,17 @@ impl Dictionaries {
         static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
         let words = WORDS.get_or_init(|| ENGLISH_COMMON.lines().filter(|l| !l.starts_with('#')).collect());
         words.binary_search(&key).is_ok()
+    }
+    /// Whether Nepali + EN keeps `key` in Roman letters whatever words are around it: a common
+    /// English word, app, brand or technology word that is not also an everyday Nepali word.
+    /// One- and two-letter inputs are letters and syllables, so the context decides those.
+    pub fn stays_english(&self, key: &str) -> bool {
+        static EVERYDAY: OnceLock<Vec<&'static str>> = OnceLock::new();
+        static EITHER: OnceLock<Vec<&'static str>> = OnceLock::new();
+        let list = |text: &'static str| text.lines().filter(|l| !l.starts_with('#')).collect::<Vec<_>>();
+        key.len() > 2
+            && (EVERYDAY.get_or_init(|| list(ENGLISH_EVERYDAY)).binary_search(&key).is_ok()
+                || (self.english_common(key) && EITHER.get_or_init(|| list(ENGLISH_OR_NEPALI)).binary_search(&key).is_err()))
     }
     /// How often `word` appears in the trusted list; 0 when it is not there.
     pub fn frequency(&self, word: &str) -> u32 {
