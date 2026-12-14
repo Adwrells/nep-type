@@ -6,7 +6,7 @@ pub mod resume;
 pub mod translit;
 pub mod verb_forms;
 mod ffi;
-#[cfg(any(feature = "external-pack", feature = "external-model"))]
+#[cfg(any(feature = "external-pack", feature = "external-model", all(feature = "checkout-pack", unix)))]
 mod mapped;
 use core::*;
 use dictionary::Dictionaries;

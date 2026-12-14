@@ -17,6 +17,10 @@ holdout = []
 external-pack = []
 # Apple: the transliteration model is mapped from a file too (neptype_engine_load_data).
 external-model = []
+# Tests and examples only, switched on by the dev-dependency below: read data/neptype.pack
+# from this checkout instead of embedding 287 MB in every test program. `cargo build`
+# leaves it off, so anything shipped still embeds the pack. `external-pack` wins over it.
+checkout-pack = []
 
 [dependencies]
 regex = "1"
@@ -24,6 +28,9 @@ serde = {version = "1", features = ["derive"]}
 serde_json = "1"
 sha2 = "0.10"
 unicode-segmentation = "1"
+
+[dev-dependencies]
+neptype-engine = {path = ".", features = ["checkout-pack"]}
 
 [build-dependencies]
 sha2 = "0.10"

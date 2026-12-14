@@ -16,8 +16,10 @@ export PYTHONPYCACHEPREFIX="$scratch/python-cache"
 export NEPTYPE_ALIAS_INDEX="$root/data/compiled/google-ne-aliases.tsv"
 export NEPTYPE_AKSHARANTAR_INDEX="$root/data/compiled/aksharantar-indiccorp-v1.tsv"
 # SwiftPM's own sandbox cannot be nested in some managed environments.
-run "Rust host build" bash "$root/scripts/build-shared-engine.sh"
+# Tests leave an engine in target/ that reads the dictionary from this checkout; the host
+# build after them puts the embedded one, as shipped, back for the checks below.
 run "Rust core and exhaustive dictionary parity" "$HOME/.cargo/bin/cargo" test --release --locked --manifest-path "$root/engine/Cargo.toml"
+run "Rust host build" bash "$root/scripts/build-shared-engine.sh"
 run "Swift core tests" swift test --disable-sandbox --package-path "$root" --scratch-path "$scratch/swift" --cache-path "$scratch/cache" --config-path "$scratch/config" --security-path "$scratch/security"
 run "Portable core build" swift build --disable-sandbox --package-path "$root/portable-core" --scratch-path "$scratch/portable" --cache-path "$scratch/portable-cache" --config-path "$scratch/portable-config" --security-path "$scratch/portable-security"
 export NEPTYPE_TEST_CORE="$root/engine/target/release/neptype-conformance"

@@ -22,6 +22,6 @@ fn standalone_dictionary_behavior() {
 #[test]
 fn dictionary_integrity() {
     use sha2::{Digest, Sha256};
-    let data = neptype_engine::dictionary::PACK;
+    let data = neptype_engine::dictionary::pack();
     assert_eq!(&Sha256::digest(&data[40..])[..], &data[8..40]);
 }

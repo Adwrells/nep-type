@@ -37,6 +37,7 @@ Xcode command-line tools for Apple builds. Node 22 for the website.
 
 ```sh
 cargo test --locked --release --manifest-path engine/Cargo.toml   # engine
+cargo build --locked --release --manifest-path engine/Cargo.toml   # engine library for swift test
 swift test                                                         # Swift core
 bash scripts/build.sh                                              # local Mac app in build/
 bash scripts/verify-accuracy.sh                                    # accuracy vs baseline
@@ -70,6 +71,13 @@ builds, the Android build and the website tests on every pull request.
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A repository's code license
   does not automatically cover its datasets.
 - Keep changes focused, and describe in the pull request how you checked them.
+- **Remove your worktree when its pull request is merged or closed.** Each one that
+  builds the engine uses several gigabytes. First check that it has no uncommitted
+  or unpushed work, that no other session is using it, and that
+  `git status --ignored` shows no private file kept only there (signing settings,
+  `*.local.*`, `.env*`); if it does, tell the maintainer instead. Then run
+  `git worktree remove <path>` without `--force`. Never remove a worktree another
+  session made unless the maintainer asks.
 - **Markdown only when it is truly needed.** Do not create or update `.md`
   files (docs, logs, notes, READMEs) unless the change cannot be understood or
   used without them. Explain changes in the pull request instead. Never commit
