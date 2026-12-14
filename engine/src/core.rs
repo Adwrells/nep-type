@@ -2660,7 +2660,7 @@ impl Session {
     /// whole token literal without editing any text outside the marked span.
     pub fn composing_text(&self) -> std::borrow::Cow<'_, str> {
         if self.localized_digits && self.roman.bytes().any(|b| b.is_ascii_digit())
-            && self.roman.bytes().all(|b| b.is_ascii_digit() || b".:+-(),".contains(&b))
+            && !self.roman.bytes().any(|b| b.is_ascii_alphabetic() || b"`@_".contains(&b))
         {
             self.roman.bytes().map(|b| {
                 if b.is_ascii_digit() {

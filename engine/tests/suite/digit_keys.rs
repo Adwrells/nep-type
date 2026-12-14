@@ -89,6 +89,23 @@ fn digit_taps_keep_literal_text_and_localize_numeric_sequences() {
 }
 
 #[test]
+fn digits_stay_localized_next_to_common_symbols() {
+    for mode in [0, 2] {
+        for (typed, localized) in [
+            ("2083/08/29", "२०८३/०८/२९"),
+            ("50%", "५०%"),
+            ("5?", "५?"),
+            ("$50", "$५०"),
+        ] {
+            assert_eq!(replay(typed, true, mode, false), localized, "{typed}");
+            assert_eq!(replay(typed, false, mode, false), typed);
+            assert_eq!(replay(typed, true, 1, false), typed);
+            assert_eq!(replay(typed, true, mode, true), typed);
+        }
+    }
+}
+
+#[test]
 fn a_clipped_line_does_not_treat_a_lone_visible_closer_as_an_opener() {
     let session = Session::default();
     assert_eq!(session.digit_keys("clipped code` ", true, false, true), NEPALI);
