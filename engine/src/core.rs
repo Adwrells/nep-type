@@ -240,6 +240,33 @@ pub fn future_form(key: &str) -> Option<String> {
     Some(form)
 }
 
+/// The polite past typed the way it is said: lekhnubhako is लेख्नुभएको, garnubhaka is
+/// गर्नुभएका (issue 128). It is built from the verb before it, so the whole word need not be
+/// common; that part must read as a verb Nepali text uses in two forms.
+fn polite_past(key: &str) -> Option<String> {
+    let (rest, ending) = [("ko", "को"), ("ka", "का"), ("ki", "की")].iter().find_map(|(r, e)| key.strip_suffix(r).map(|s| (s, e)))?;
+    let infinitive = ["bhaae", "bhaye", "bhae", "bhaa", "bha"].iter().find_map(|e| rest.strip_suffix(e))?;
+    if infinitive.len() < 4 || !infinitive.ends_with("nu") || !infinitive.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let d = Dictionaries::shared();
+    let used = |word: &String| {
+        let (verb, endings): (&str, &[&str]) = if let Some(v) = word.strip_suffix("उनु") {
+            (v, &VOWEL_STEM_ENDINGS)
+        } else if let Some(v) = word.strip_suffix("्नु") {
+            (v, &CONSONANT_STEM_ENDINGS)
+        } else if let Some(v) = word.strip_suffix("नु") {
+            (v, &VOWEL_STEM_ENDINGS)
+        } else {
+            return false;
+        };
+        let counts: Vec<u32> = endings.iter().map(|e| d.frequency(&format!("{verb}{e}"))).collect();
+        counts.iter().sum::<u32>() >= VERB_EVIDENCE && counts.iter().filter(|n| **n > 0).count() >= 2
+    };
+    let verb = candidates(infinitive).into_iter().take(5).find(used)?;
+    Some(format!("{verb}भए{ending}"))
+}
+
 /// Endings of the present forms that people type without the nasal (jadaina is जाँदैन), as
 /// typed after the verb stem. Nepali chat writes छ as x here too (jadaixa is जाँदैछ).
 const PRESENT_ENDINGS: [(&str, &str); 39] = [
@@ -729,7 +756,7 @@ pub fn promoted(key: &str) -> Option<String> {
     // A past verb (gareu → गर्‍यौँ, bhayau → भयौ) is built the same way.
     // chainau is छैनौ: चैनौ and छेनौ are not words.
     let not_are = ["chainau", "chenau", "chhenau"].contains(&key).then(|| "छैनौ".to_string());
-    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)) {
+    if let Some(form) = not_are.or_else(|| future_form(key)).or_else(|| past_first(key)).or_else(|| polite_past(key)) {
         cache.lock().unwrap().insert(key.to_string(), Some(form.clone()));
         return Some(form);
     }
@@ -1031,8 +1058,8 @@ pub fn candidates(input: &str) -> Vec<String> {
             list.insert(at, better);
         }
     }
-    // A k typed without its h before another consonant (lekna, kyal) also offers the half ख
-    // spelling, right after the first Nepali choice (see `aspiration`).
+    // A k, j or d typed without its h before another consonant (lekna, bujnu) also offers the
+    // spelling with it, right after the first Nepali choice (see `aspiration`).
     if let Some(at) = list.iter().position(|c| native(c)) {
         let offers: Vec<String> = aspiration(&input.to_lowercase()).0.into_iter().filter(|w| !list[..=at].contains(w)).collect();
         list.retain(|c| !offers.contains(c));
@@ -1168,6 +1195,7 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
     more_common(key, current, options)
         .or_else(|| misplaced_nasal(key, current))
         .or_else(|| respelled(key, current))
+        .or_else(|| vocalic_r(key, current))
         .or_else(|| aspirated_first(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
         .or_else(|| verb_stem_first(current, options))
@@ -1202,14 +1230,41 @@ fn misplaced_nasal(key: &str, current: &str) -> Option<String> {
 fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
     key.match_indices(from).map(|(i, _)| format!("{}{to}{}", &key[..i], &key[i + from.len()..])).collect()
 }
+/// A word with ऋ or ृ typed with its letters moved or its vowel left out: rhiday, hirdaya and
+/// hrdaya are हृदय, rhitu is ऋतु (issue 103). Only for letters that spell no word otherwise;
+/// the word, or the word before its ending (हृदयको), must be one Nepali text uses.
+fn vocalic_r(key: &str, current: &str) -> Option<String> {
+    let d = Dictionaries::shared();
+    let count = |w: &str| d.frequency(w).max(fallback::stem_count(w));
+    if key.len() < 4 || !key.bytes().all(|b| b.is_ascii_lowercase()) || count(current) > 0 {
+        return None;
+    }
+    let mut keys = each_replaced(key, "rhi", "hri");
+    keys.extend(each_replaced(key, "rhi", "ri"));
+    let letters = key.as_bytes();
+    let consonant = |at: usize| letters.get(at).is_some_and(|b| !b"aeiouy".contains(b));
+    // kirti is कीर्ति, also inside a longer word (dushkirti).
+    for (at, _) in key.match_indices("ir").filter(|(at, _)| *at > 0 && !key[*at - 1..].starts_with("kirti") && consonant(at - 1) && consonant(at + 2)) {
+        keys.push(format!("{}ri{}", &key[..at], &key[at + 2..]));
+    }
+    for (at, _) in key.match_indices("hr").filter(|(at, _)| consonant(at + 2)) {
+        keys.push(format!("{}hri{}", &key[..at], &key[at + 2..]));
+    }
+    keys.into_iter()
+        .filter_map(|k| base(&k).into_iter().find(|c| native(c)))
+        .filter(|w| w.contains(['ऋ', 'ृ']) && count(w) >= fallback::WEIGHTS.min_count)
+        .max_by_key(|w| count(w))
+}
 /// Chat spellings of a word whose usual reading is rare: क्ष typed as chh, ch or kshy
 /// (chhetra, sikshya), x for छ (pardaxa), a final e for ै (dhere), and spoken short
 /// forms (thyo for थियो, bhako for भएको, rahko for रहेको, baini for बहिनी). The word read from the fuller
-/// spelling goes first when it is at least ten times as common; the rare reading stays
-/// among the suggestions.
+/// spelling goes first when it is at least ten times as common; a participle
+/// without its े that is itself seen now and then (रहको, गरका) needs a hundred times. The rare
+/// reading stays among the suggestions.
 fn respelled(key: &str, current: &str) -> Option<String> {
     let d = Dictionaries::shared();
-    if d.frequency(current) >= 20 || key.len() < 2 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
+    let seen = d.frequency(current);
+    if seen >= 100 || key.len() < 2 || !key.bytes().all(|b| b.is_ascii_lowercase()) {
         return None;
     }
     let consonant_before = |at: usize| at > 0 && !"aeiou".contains(&key[at - 1..at]);
@@ -1266,7 +1321,8 @@ fn respelled(key: &str, current: &str) -> Option<String> {
         .flat_map(|(keys, check)| keys.into_iter().map(move |k| (k, check)))
         .filter_map(|(k, check)| {
             let word = base(&k).into_iter().find(|c| native(c))?;
-            (word != current && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
+            let sure = seen < 20 || (word.contains("ेक") && !current.contains("ेक") && d.frequency(&word) >= 100 * seen);
+            (word != current && sure && d.frequency(&word) >= floor && check(current, &word)).then_some(word)
         })
         .max_by_key(|w| d.frequency(w))
 }
@@ -1278,10 +1334,18 @@ struct Unaspirated {
     plain: char,
     aspirated: char,
     never_before: &'static [u8],
+    /// The only verbs the letter is read this way in; empty for any word.
+    verbs: &'static [&'static str],
 }
-/// Only k so far (issue 127); ख्न, ख्छ, ख्य and ख्र are common, and the evidence below keeps
-/// रोक्नु, सक्छ and वाक्य as they are.
-static UNASPIRATED: [Unaspirated; 1] = [Unaspirated { roman: b'k', plain: 'क', aspirated: 'ख', never_before: b"hks" }];
+/// k (issue 127); ख्न, ख्छ, ख्य and ख्र are common, and the evidence below keeps रोक्नु, सक्छ
+/// and वाक्य as they are. j and d only in बुझ्नु, सोध्नु and पढ्नु: माज्ने (to scrub), ओड्ने and
+/// वाद्य are words of their own. padya stays पद्य (a poem).
+static UNASPIRATED: [Unaspirated; 4] = [
+    Unaspirated { roman: b'k', plain: 'क', aspirated: 'ख', never_before: b"hks", verbs: &[] },
+    Unaspirated { roman: b'j', plain: 'ज', aspirated: 'झ', never_before: b"hj", verbs: &["बुझ"] },
+    Unaspirated { roman: b'd', plain: 'द', aspirated: 'ध', never_before: b"hd", verbs: &["सोध"] },
+    Unaspirated { roman: b'd', plain: 'ड', aspirated: 'ढ', never_before: b"hdy", verbs: &["पढ"] },
+];
 /// Letters after a half consonant that start a verb ending: लेख्न, लेख्छ, लेख्दै, लेख्यो,
 /// लेख्थ्यो, लेख्ला.
 const VERB_JOINS: [char; 6] = ['न', 'छ', 'द', 'य', 'थ', 'ल'];
@@ -1405,14 +1469,13 @@ fn read_aspiration(key: &str) -> Aspirated {
     }
     let letters = key.as_bytes();
     let slots: Vec<(usize, &Unaspirated)> = (0..letters.len() - 1)
-        .filter_map(|i| {
-            let pair = UNASPIRATED.iter().find(|p| p.roman == letters[i])?;
+        .flat_map(|i| UNASPIRATED.iter().filter(move |p| p.roman == letters[i]).map(move |p| (i, p)))
+        .filter(|&(i, pair)| {
             let next = letters[i + 1];
             // ck is one k (jackpot).
-            let open = !b"aeiou".contains(&next) && !pair.never_before.contains(&next) && (i == 0 || letters[i - 1] != b'c');
-            open.then_some((i, pair))
+            !b"aeiou".contains(&next) && !pair.never_before.contains(&next) && (i == 0 || letters[i - 1] != b'c')
         })
-        .take(3)
+        .take(4)
         .collect();
     if slots.is_empty() {
         return Default::default();
@@ -1445,6 +1508,10 @@ fn read_aspiration(key: &str) -> Aspirated {
             let word = if plain != spelling && (d.frequency(&plain) >= min || d.spelled(&plain)) { plain } else { spelling };
             let chars: Vec<char> = word.chars().collect();
             let Some(at) = nth_of_class(&chars, pair.plain, n) else { continue };
+            let stem: String = chars[..=at].iter().collect();
+            if !pair.verbs.is_empty() && !pair.verbs.contains(&stem.strip_prefix('न').unwrap_or(&stem)) {
+                continue;
+            }
             if chars[at] != pair.aspirated
                 || chars.get(at + 1) != Some(&'्')
                 || shape(&word) != typed
