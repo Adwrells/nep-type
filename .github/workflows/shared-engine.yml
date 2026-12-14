@@ -3,11 +3,15 @@ name: CI
 # "All tests pass" job at the end is the required check in the protect-main
 # ruleset: if any job fails or is cancelled, the pull request cannot be merged.
 # A job is skipped only when every changed file is in a folder it never reads
-# (see the "changes" job). Pushes to main always run every job here.
+# (see the "changes" job). Mac machines are scarce, so pull requests use them
+# only for the Mac and iPhone apps; engine changes are tested on Linux, Windows
+# and the web. Pushes to main always run every job here. To run every job on a
+# branch, use "Run workflow" on this workflow's page on GitHub.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 env:
   PYTHONUTF8: '1'
 permissions:
@@ -24,6 +28,7 @@ jobs:
     outputs:
       # The engine test machines to use, as a JSON list for the native job's matrix.
       native: ${{ steps.native.outputs.matrix }}
+      bindings: ${{ github.event_name != 'pull_request' || steps.filter.outputs.bindings == 'true' || steps.installer.outputs.android-binding == 'true' }}
       apple: ${{ github.event_name != 'pull_request' || steps.filter.outputs.apple == 'true' }}
       android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
@@ -55,12 +60,20 @@ jobs:
               - '!netlify.toml'
               - '!platforms/ios/**'
               - '!platforms/android/**'
+            # Not for the Mac: the engine and the code shared with other systems,
+            # which the Linux jobs test.
             native-mac:
               - *unread
+              - '!data/**'
+              - '!engine/**'
               - '!evaluation/**'
               - '!landing-page/**'
               - '!netlify.toml'
               - '!platforms/**'
+              - '!portable-core/**'
+              - '!scripts/**/*.py'
+              - '!shared/**'
+              - '!Tests/**'
             native-windows:
               - *unread
               - '!evaluation/**'
@@ -71,12 +84,30 @@ jobs:
               - '!platforms/linux/**'
             apple:
               - *unread
+              - '!data/**'
+              - '!engine/**'
               - '!evaluation/**'
               - '!landing-page/**'
               - '!netlify.toml'
               - '!platforms/android/**'
               - '!platforms/windows/**'
               - '!platforms/linux/**'
+              - '!portable-core/**'
+              - '!scripts/**/*.py'
+              - '!shared/**'
+              - '!Sources/NepaliKeyboard/**'
+              - '!Sources/NepTypeInput/**'
+              - '!Tests/**'
+              - '!Package.swift'
+              - '!Package.resolved'
+            bindings:
+              - *unread
+              - '!evaluation/**'
+              - '!landing-page/**'
+              - '!netlify.toml'
+              - '!platforms/**'
+              - '!Sources/NepaliKeyboard/**'
+              - '!Sources/NepTypeInput/**'
             android:
               - *unread
               - '!evaluation/**'
@@ -106,7 +137,7 @@ jobs:
               - '.github/workflows/**'
               - 'platforms/windows/**'
               - 'scripts/fetch-runtime-dictionary.py'
-            # Android files that shared/tests/run.sh compiles on the Mac.
+            # Android files that shared/tests/run.sh compiles.
             android-binding:
               - 'platforms/android/app/src/main/java/app/neptype/keyboard/core/SharedEngine.java'
               - 'platforms/android/tests/SharedEngineProbe.java'
@@ -114,7 +145,7 @@ jobs:
         id: native
         env:
           LINUX: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-linux == 'true' }}
-          MAC: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-mac == 'true' || steps.installer.outputs.android-binding == 'true' }}
+          MAC: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-mac == 'true' }}
           WINDOWS: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native-windows == 'true' }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
@@ -209,8 +240,30 @@ jobs:
           cmake -S platforms/windows -B build/windows -DNEPTYPE_ENGINE_BINARY_DIR="$GITHUB_WORKSPACE/build/rust-windows"
           cmake --build build/windows --config Release
           ctest --test-dir build/windows -C Release --output-on-failure
-  # The iPhone checks are two jobs so that they run at the same time.
-  apple-builds:
+  # Swift, C++ and Java must get the same results from the engine. None of this needs a Mac.
+  bindings:
+    needs: changes
+    if: needs.changes.outputs.bindings == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Swift, C++ and Java match the engine
+        run: JDK_BIN="$JAVA_HOME/bin" bash shared/tests/run.sh
+      - name: Swift tests
+        run: swift test --disable-sandbox
+      - run: swift build --disable-sandbox --package-path portable-core
+  # One job on purpose: two would be faster, but Mac machines are often not available.
+  apple:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: macos-latest
@@ -224,16 +277,6 @@ jobs:
       - run: xcodebuild -project platforms/ios/NepTypeMobile.xcodeproj -scheme NepTypeMobile -configuration Debug -sdk iphonesimulator -destination generic/platform=iOS\ Simulator CODE_SIGNING_ALLOWED=NO build
       - name: iPhone core tests
         run: sh platforms/ios/Tests/run-core.sh "$GITHUB_WORKSPACE"
-  apple-simulator:
-    needs: changes
-    if: needs.changes.outputs.apple == 'true'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python3 scripts/engine-data.py check
       - name: Boot an iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
@@ -315,7 +358,7 @@ jobs:
   all-tests-pass:
     name: All tests pass
     if: always()
-    needs: [changes, guards, native, apple-builds, apple-simulator, android, web, windows-installer]
+    needs: [changes, guards, native, bindings, apple, android, web, windows-installer]
     runs-on: ubuntu-latest
     steps:
       # A test job may be skipped when the changes job decided the pull request
