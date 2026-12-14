@@ -4,8 +4,30 @@ final class ViewEditor: NepTypeDocumentEditing {
     let view: UITextView
     var markedWrites = 0
     var hideContext = false
-    var contextBefore: String? { hideContext ? nil : (view.text as NSString).substring(to: view.selectedRange.location) }
-    var contextAfter: String? { if hideContext { return nil }; let s = view.text as NSString; return s.substring(from: NSMaxRange(view.selectedRange)) }
+    /// What Safari gave a real keyboard on iOS 27: text after the caret stops at the end of the
+    /// sentence, and there is none at the end of a line.
+    var shortContext = false
+    /// Messages gives only the current sentence before the caret too, and just "\n" at a line start.
+    var sentenceBefore = false
+    /// Safari also counts offsets in letters, and refuses a move past either end of the text.
+    var countsLetters = false
+    var contextBefore: String? {
+        if hideContext { return nil }
+        let all = (view.text as NSString).substring(to: view.selectedRange.location)
+        guard sentenceBefore, let last = all.last else { return all }
+        if last.isNewline { return "\n" }
+        var sentence = ""
+        let line = String(all.reversed().prefix { !$0.isNewline }.reversed())
+        line.enumerateSubstrings(in: line.startIndex..., options: .bySentences) { _, _, range, _ in sentence = String(line[range]) }
+        return sentence
+    }
+    var contextAfter: String? { if hideContext { return nil }; let s = view.text as NSString; let rest = s.substring(from: NSMaxRange(view.selectedRange))
+        guard shortContext else { return rest }
+        var sentence: String?
+        let line = String(rest.prefix { !$0.isNewline })
+        line.enumerateSubstrings(in: line.startIndex..., options: .bySentences) { _, _, range, stop in sentence = String(line[range]); stop = true }
+        return sentence
+    }
     var hasSelection: Bool { view.selectedRange.length > 0 }
     let documentIdentifier: UUID?
     init(_ view: UITextView, documentIdentifier: UUID? = UUID()) { self.view = view; self.documentIdentifier = documentIdentifier }
@@ -14,6 +36,12 @@ final class ViewEditor: NepTypeDocumentEditing {
     func insertText(_ text: String) { view.insertText(text) }
     func deleteBackward() { view.deleteBackward() }
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        if countsLetters {
+            let text = view.text!, caret = String.Index(utf16Offset: NSMaxRange(view.selectedRange), in: text)
+            guard let target = text.index(caret, offsetBy: offset, limitedBy: offset < 0 ? text.startIndex : text.endIndex) else { return }
+            view.selectedRange = NSRange(location: target.utf16Offset(in: text), length: 0)
+            return
+        }
         guard let current = view.selectedTextRange?.end,
               let target = view.position(from: current, offset: offset),
               let selection = view.textRange(from: target, to: target) else { return }
@@ -377,6 +405,78 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         clear(); write("ma"); tap("Space"); textIs("quick_space_still_types", first("ma") + " ")
         clear(); write("ma"); let composeHold = down("Space"); RunLoop.main.run(until: Date().addingTimeInterval(0.6)); up(composeHold); textIs("hold_space_finishes_word", first("ma"))
 
+        clear("नमस्ते abcdefgh"); caret(("नमस्ते abcdefgh" as NSString).length)
+        let flick = down("Space"); wait(0.6); let flickX = flick.point.x
+        for x in stride(from: 9, through: 81, by: 9) { flick.point.x = flickX - CGFloat(x); grid.touchesMoved([flick], with: nil) }
+        up(flick); wait(0.2); check("quick_slide_moves_all_the_way", text.selectedRange.location == ("नमस्ते" as NSString).length)
+
+        // Hold Space and slide up or down to change line
+        func slide(_ points: [CGPoint]) {
+            let finger = down("Space"); wait(0.6)
+            let origin = finger.point
+            for point in points { finger.point = CGPoint(x: origin.x + point.x, y: origin.y + point.y); grid.touchesMoved([finger], with: nil); wait(0.2) }
+            up(finger)
+        }
+        let lines = "नमस्ते साथी\nab\n\nOk. मेरो नाम 🙂 हो। राम"
+        func line() -> Int { (text.text as NSString).substring(to: text.selectedRange.location).filter { $0 == "\n" }.count }
+        func atLetter() -> Bool { text.text.indices.contains { $0.utf16Offset(in: text.text) == text.selectedRange.location } || text.selectedRange.location == (text.text as NSString).length }
+        func slideLines(_ count: Int) { slide([CGPoint(x: 0, y: CGFloat(count) * 27)]); wait(0.3 * Double(abs(count))) }
+        let end = (lines as NSString).length
+        let usualEditor = keyboard.testEditor
+        for (name, short, letters) in [("", false, false), ("_messages", true, false), ("_safari", true, true), ("_web_full_context", false, true)] {
+            let host = ViewEditor(text); host.shortContext = short; host.sentenceBefore = name == "_messages"; host.countsLetters = letters
+            keyboard.testEditor = host
+            clear(lines); caret(end)
+            slideLines(-1); check("slide_up_to_empty_line" + name, line() == 2)
+            slideLines(-1); check("slide_up_reaches_line_above" + name, line() == 1 && atLetter())
+            slideLines(-3); check("slide_up_past_first_line_goes_to_start" + name, text.selectedRange.location == 0)
+            slideLines(1); check("slide_down_reaches_line_below" + name, line() == 1 && text.selectedRange.location == 12)
+            slideLines(2); check("slide_down_crosses_empty_line" + name, line() == 3 && atLetter())
+            slideLines(1); check("slide_down_past_last_line_goes_to_end" + name, text.selectedRange.location == end)
+            slide([CGPoint(x: 0, y: -80), CGPoint(x: 0, y: -80), CGPoint(x: 0, y: -80), CGPoint(x: 0, y: -80), CGPoint(x: 0, y: 1), CGPoint(x: 0, y: 1), CGPoint(x: 0, y: 1), CGPoint(x: 0, y: 1)])
+            check("slide_keeps_column_across_short_lines" + name, line() == 3 && abs(text.selectedRange.location - end) <= 2 && atLetter())
+            caret(("नमस्ते" as NSString).length); slide([CGPoint(x: 20, y: 15)]); check("sideways_drift_keeps_line" + name, line() == 0 && text.selectedRange.location > ("नमस्ते" as NSString).length)
+            caret(("नमस्ते साथी" as NSString).length); slide([CGPoint(x: 19, y: 0)]); check("slide_right_crosses_line_break" + name, text.selectedRange.location == ("नमस्ते साथी\na" as NSString).length)
+            slide([CGPoint(x: -28, y: 0)]); wait(0.3); check("slide_left_crosses_line_break" + name, text.selectedRange.location == ("नमस्ते सा" as NSString).length)
+            check("slides_change_no_text" + name, text.text == lines)
+        }
+        for word in ["नमस्ते", "गर्छु", "🙂👋🏽", "हाहाहाहा", "ab"] {
+            for (name, letters) in [("", false), ("_web", true)] {
+                let host = ViewEditor(text); host.shortContext = true; host.countsLetters = letters; keyboard.testEditor = host
+                clear("क " + word + " ख"); caret(("क " + word as NSString).length); slide([CGPoint(x: -9 * word.count - 1, y: 0)]); wait(0.3)
+                check("slide_left_over_" + word + name, text.selectedRange.location == 2)
+                keyboard.testEditor = { let fresh = ViewEditor(text); fresh.shortContext = true; fresh.countsLetters = letters; return fresh }()
+                slide([CGPoint(x: 9 * word.count + 1, y: 0)]); wait(0.3)
+                check("slide_right_over_" + word + name, text.selectedRange.location == ("क " + word as NSString).length)
+            }
+        }
+        // Learning how an app counts must also work on the only letter of a line.
+        let single = ViewEditor(text); single.shortContext = true; single.sentenceBefore = true; keyboard.testEditor = single
+        clear("नमस्ते साथी\nमा"); caret(("नमस्ते साथी\nमा" as NSString).length)
+        slide([CGPoint(x: -10, y: 0)]); wait(0.3); check("slide_left_over_only_letter_of_line", text.selectedRange.location == 12)
+        slide([CGPoint(x: -19, y: 0)]); wait(0.3); check("slide_left_after_line_start_probe", text.selectedRange.location == 9)
+        keyboard.testEditor = usualEditor
+        var lands = true
+        for position in lines.indices.map({ $0.utf16Offset(in: lines) }) {
+            for direction in [-1, 1] {
+                var move = LineMove(direction, column: nil, width: 300), at = position
+                while !move.finished {
+                    let hop = move.next(before: (lines as NSString).substring(to: at), after: (lines as NSString).substring(from: at), readable: true)
+                    at = min(max(0, at + hop.text.utf16.count * hop.direction), end)
+                }
+                if at != end, !lines.indices.contains(where: { $0.utf16Offset(in: lines) == at }) { lands = false }
+            }
+        }
+        check("line_move_lands_between_letters", lands)
+        let paragraph = String(repeating: "मेरो नाम राम हो ", count: 12)
+        let half = (paragraph as NSString).length / 2
+        var wrapped = LineMove(-1, column: nil, width: 300)
+        let wrappedHop = wrapped.next(before: (paragraph as NSString).substring(to: half), after: (paragraph as NSString).substring(from: half), readable: true)
+        check("wrapped_paragraph_moves_one_line", wrapped.finished && wrappedHop.direction < 0 && (16...70).contains(wrappedHop.text.utf16.count))
+        (keyboard.testEditor as? ViewEditor)?.hideContext = true
+        clear("नमस्ते"); caret(6); slideLines(-1); check("slide_line_without_context_stays", text.selectedRange.location == 6)
+        (keyboard.testEditor as? ViewEditor)?.hideContext = false
+
         // Emoji
         UserDefaults.standard.removeObject(forKey: "neptype.keyboard.recentEmoji"); UserDefaults.standard.removeObject(forKey: "neptype.keyboard.emojiTones")
         clear(); size(390)
@@ -522,7 +622,9 @@ final class HostScene: UIResponder, UIWindowSceneDelegate {
         let path = ProcessInfo.processInfo.environment["NEPTYPE_TEST_RESULT"] ?? NSTemporaryDirectory() + "neptype-simulator-host.json"
         let passed = results.values.allSatisfy { $0 }
         let payload: [String: Any] = ["checks": results, "count": results.count, "metrics": metrics, "passed": passed, "note": "UITextView-backed injected editor; not a system keyboard extension host"]
-        do { let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]); try data.write(to: URL(fileURLWithPath: path)); print(String(decoding: data, as: UTF8.self)) } catch { print("RESULT ERROR: \(error)") }
+        do { let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]); try data.write(to: URL(fileURLWithPath: path));
+            // The full results are in the file; a long printout stalls `simctl launch --console`.
+            print("\(results.count) checks, failed: \(results.filter { !$0.value }.keys.sorted())") } catch { print("RESULT ERROR: \(error)") }
         exit(passed ? 0 : 1)
     }
 }

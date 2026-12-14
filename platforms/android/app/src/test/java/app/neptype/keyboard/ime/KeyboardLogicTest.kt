@@ -73,4 +73,29 @@ class KeyboardLogicTest {
         assertEquals("thik", WordAtCaret.romanize("ठीक"))
         assertEquals("chh", WordAtCaret.romanize("छ"))
     }
+
+    private fun CursorDrag.steps(x: Float, y: Float): Pair<Int, Int> { move(x, y); return letters to lines }
+
+    @Test
+    fun slidingOnSpaceMovesLettersAndLines() {
+        val drag = CursorDrag(100f, 100f)
+        assertEquals(0 to 0, drag.steps(108f, 100f))
+        assertEquals(2 to 0, drag.steps(119f, 104f))
+        assertEquals(-3 to 0, drag.steps(90f, 100f))
+        assertEquals(0 to -1, drag.steps(91f, 70f))
+        assertEquals(0 to 2, drag.steps(91f, 130f))
+    }
+
+    @Test
+    fun sidewaysDriftNeverChangesLine() {
+        val drag = CursorDrag(0f, 0f)
+        for (i in 1..100) assertEquals(0, drag.steps(i * 3f, i * 1f).second)
+    }
+
+    @Test
+    fun aSpaceTapThatRollsStaysASpace() {
+        assertFalse(CursorDrag.startsSliding(12f, 3f))
+        assertFalse(CursorDrag.startsSliding(22f, -40f))
+        assertTrue(CursorDrag.startsSliding(-21f, 5f))
+    }
 }

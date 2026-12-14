@@ -700,7 +700,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent

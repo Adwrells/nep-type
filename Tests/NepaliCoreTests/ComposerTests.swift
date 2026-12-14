@@ -355,20 +355,22 @@ final class ComposerTests: XCTestCase {
     }
 
     func testFootballAndMixedNepaliCanUseEitherScript() {
-        XCTAssertEqual(engine.render("ma football khelchu"), "म फुटबल खेल्छु")
+        // Nepali + EN keeps everyday English words in Roman letters (issue 112); the Nepali
+        // spelling stays one choice away.
+        XCTAssertEqual(engine.render("ma football khelchu"), "म football खेल्छु")
         XCTAssertEqual(engine.candidates(for: "football").first, "फुटबल")
         XCTAssertTrue(engine.candidates(for: "football").contains("football"))
         XCTAssertEqual(engine.candidates(for: "FOOTBALL").first, "FOOTBALL")
         var composer = Composer()
         composer.setSource("ma football khelchu")
         let football = engine.tokens(in: composer.state.source)[1]
-        composer.choose("football", for: football)
-        XCTAssertEqual(composer.output, "म football खेल्छु")
-        composer.undo()
+        composer.choose("फुटबल", for: football)
         XCTAssertEqual(composer.output, "म फुटबल खेल्छु")
+        composer.undo()
+        XCTAssertEqual(composer.output, "म football खेल्छु")
         XCTAssertEqual(engine.render("ma pani khanchu"), "म पनि खान्छु")
         let phrase = "hello timro naam k ho? mero naam anup ho. malai football khelna man parchha."
-        XCTAssertEqual(engine.render(phrase), "hello तिम्रो नाम के हो? मेरो नाम अनुप हो। मलाई फुटबल खेल्न मन पर्छ।")
+        XCTAssertEqual(engine.render(phrase), "hello तिम्रो नाम के हो? मेरो नाम अनुप हो। मलाई football खेल्न मन पर्छ।")
     }
 
     func testPhoneticFallbackHandlesVowelMarksAndConjuncts() {

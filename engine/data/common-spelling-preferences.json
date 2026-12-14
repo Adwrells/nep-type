@@ -242,6 +242,9 @@
       "अर्को",
       "अको"
     ],
+    "asmita": [
+      "अस्मिता"
+    ],
     "asti": [
       "अस्ति",
       "अँस्ती"
@@ -756,6 +759,9 @@
     "bihana": [
       "बिहान"
     ],
+    "bimala": [
+      "विमला"
+    ],
     "bis": [
       "बीस",
       "बिस"
@@ -1023,6 +1029,9 @@
     "chhu": [
       "छु"
     ],
+    "chin": [
+      "छिन"
+    ],
     "chinchan": [
       "चिन्छन्"
     ],
@@ -1208,6 +1217,9 @@
     "dinchu": [
       "दिन्छु"
     ],
+    "dine": [
+      "दिने"
+    ],
     "dinuhos": [
       "दिनुहोस्"
     ],
@@ -1222,6 +1234,9 @@
     ],
     "dinxu": [
       "दिन्छु"
+    ],
+    "dipa": [
+      "दीपा"
     ],
     "diuso": [
       "दिउँसो"
@@ -1520,6 +1535,9 @@
     "gharma": [
       "घरमा"
     ],
+    "gita": [
+      "गीता"
+    ],
     "golbheda": [
       "गोलभेँडा",
       "गोलभेडा"
@@ -1551,6 +1569,9 @@
     ],
     "hapta": [
       "हप्ता"
+    ],
+    "hare": [
+      "हरे"
     ],
     "hawa": [
       "हावा"
@@ -1947,6 +1968,9 @@
       "काम",
       "कम"
     ],
+    "kamala": [
+      "कमला"
+    ],
     "karod": [
       "करोड"
     ],
@@ -2336,6 +2360,9 @@
       "कि",
       "की"
     ],
+    "kin": [
+      "किन"
+    ],
     "kina": [
       "किन"
     ],
@@ -2673,6 +2700,9 @@
     "malai": [
       "मलाई"
     ],
+    "mama": [
+      "मामा"
+    ],
     "man": [
       "मन"
     ],
@@ -2781,6 +2811,9 @@
     "milxu": [
       "मिल्छु"
     ],
+    "mina": [
+      "मिना"
+    ],
     "mitho": [
       "मिठो",
       "मीठो"
@@ -2825,9 +2858,18 @@
       "नि",
       "नी"
     ],
+    "nirmala": [
+      "निर्मला"
+    ],
+    "nita": [
+      "नीता"
+    ],
     "nonveg": [
       "nonveg",
       "ननभेज"
+    ],
+    "nun": [
+      "नुन"
     ],
     "oi": [
       "ओइ"
@@ -3038,6 +3080,9 @@
     "parxu": [
       "पर्छु"
     ],
+    "pat": [
+      "पात"
+    ],
     "pathaucha": [
       "पठाउँछ"
     ],
@@ -3151,6 +3196,9 @@
     ],
     "paxi": [
       "पछि"
+    ],
+    "pet": [
+      "पेट"
     ],
     "phalphul": [
       "फलफूल"
@@ -3284,6 +3332,9 @@
     "rakhxu": [
       "राख्छु"
     ],
+    "ram": [
+      "राम"
+    ],
     "ramrai": [
       "राम्रै"
     ],
@@ -3298,6 +3349,9 @@
     ],
     "rato": [
       "रातो"
+    ],
+    "re": [
+      "रे"
     ],
     "risai": [
       "रिसाई"
@@ -3341,6 +3395,9 @@
     "ruchxu": [
       "रुच्छु"
     ],
+    "rupa": [
+      "रूपा"
+    ],
     "rupaiya": [
       "रुपैयाँ"
     ],
@@ -3350,6 +3407,9 @@
     ],
     "sabai": [
       "सबै"
+    ],
+    "sabita": [
+      "सबिता"
     ],
     "saccha": [
       "सच्चा"
@@ -3513,6 +3573,9 @@
     ],
     "sikxu": [
       "सिक्छु"
+    ],
+    "sita": [
+      "सीता"
     ],
     "soccer": [
       "सकर"
@@ -3862,6 +3925,9 @@
     ],
     "tadha": [
       "टाढा"
+    ],
+    "tan": [
+      "तन"
     ],
     "tapai": [
       "तपाईं",
@@ -5265,6 +5331,7 @@
     "2026-12-05": "kei and koi restored to the spellings in shared/fixtures/common-words.tsv (added 2026-11-29) after the trusted Wikipedia word list started putting कै and Hindi कोई first. Awaiting review by a Nepali reader. hajurama added with the spellings shared/fixtures/common-words.tsv requires, after joined endings started reading it as हजुर + मा.",
     "audit-2026-12-05": "120 reviewed entries whose first spelling was a clear misspelling (stray visarga, abbreviation sign, or a spelling absent from Nepali Wikipedia while an ordinary reading is common), corrected by evaluation/wordlist/audit_corrections.py; old spellings kept after the new one. Listed in data/review/spelling-audit-2026-12-05.tsv. Awaiting review by a Nepali reader.",
     "issues-8-9-2026-12-07": "Spellings reported in GitHub issues 8 and 9: buda/budo/budi as बुढा/बुढो/बुढी (बुँदा kept second), vidhalaya and its variants as विद्यालय instead of the misspelling विधालय, chat shorthand tmi/tmle/tmro/tmlai, vai for भाइ, xas for छस् and taile for तैँले (ताईले had gone first). Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader.",
+    "issue-112": "Nepali words that are also English words go first unless the sentence is English: pet, kin, nun, dine, re, chin, pat, tan, hare, mama and ram. Decided by the maintainer on 2026-12-13. Names that had lost their final आ, also decided by the maintainer: sita, gita, mina, nita, kamala, bimala, nirmala, sabita, asmita, dipa and rupa.",
     "everyday-2026-12-08": "Everyday words whose formal look-alike had gone first because Nepali Wikipedia uses it more: saman as सामान (समान second), dhan as धान, bani as बानी, janch as जाँच (जान्छ second), sarak as सडक, kulo as कुलो, joro and jaro as ज्वरो. Every use in evaluation/realtext and the Nepalipi long sentences has the first meaning. Checked by shared/fixtures/common-words.tsv. Awaiting review by a Nepali reader."
   }
 }

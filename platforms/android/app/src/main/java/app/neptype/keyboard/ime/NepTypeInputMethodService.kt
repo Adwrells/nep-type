@@ -29,6 +29,7 @@ import app.neptype.keyboard.ui.dp
 import app.neptype.keyboard.ui.dpf
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import kotlin.math.sign
 
 /**
  * Offline Nepali keyboard, a port of the iPhone keyboard.
@@ -71,7 +72,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var fullStopChoices: List<String> = emptyList()
     private val engine = Transliterator()
     private var pendingCursor = 0
+    private var pendingLines = 0
     private var cursorStepping = false
+    private var cursorEnding = false
+    private var lastCursorStep = 0L
     /** Roman typed for words committed this session. Memory only, never stored. */
     private val typedRoman = HashMap<String, String>()
     /** Spellings chosen twice over the engine's first choice; they then come first. */
@@ -807,7 +811,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     // MARK: - Keys
 
-    override fun onKey(key: Key) {
+    override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
+
+    private fun pressed(key: Key) {
         when (key.id) {
             "shift" -> toggleShift()
             "numbers" -> { page = if (page == Page.LETTERS) Page.SYMBOLS else Page.LETTERS; shift = Shift.AUTOMATIC; updateKeyboard() }
@@ -923,8 +929,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
     private fun stopDeleting() { deleting = false; handler.removeCallbacks(deleteRepeat) }
 
-    override fun onDeleteDown() = startDeleting()
-    override fun onDeleteUp() = stopDeleting()
+    override fun onDeleteDown() = afterCursorSteps { startDeleting() }
+    override fun onDeleteUp() = afterCursorSteps { stopDeleting() }
 
     private fun toggleShift() {
         val now = SystemClock.uptimeMillis()
@@ -963,7 +969,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
     }
 
-    override fun onPrediction(value: String) = choose(value)
+    override fun onPrediction(value: String) = afterCursorSteps { choose(value) }
     override fun onSwipePredictions(direction: Int) = changeCandidatePage(direction)
     override fun onMoreTap() = toggleAllSuggestions()
 
@@ -982,34 +988,82 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
-    /** One character per frame, so each step is taken from where the last one landed. */
-    override fun onCursorMove(direction: Int) {
-        pendingCursor += direction
+    /** One step per frame: some apps read the caret once a frame and lose arrow keys sent faster. */
+    override fun onCursorMove(letters: Int, lines: Int) {
+        pendingCursor += letters
+        pendingLines += lines
         if (cursorStepping) return
         cursorStepping = true
         stepCursor()
     }
 
     private fun stepCursor() {
-        if (pendingCursor == 0) { cursorStepping = false; return }
-        val direction = if (pendingCursor > 0) 1 else -1
-        pendingCursor -= direction
-        moveCursor(direction)
-        handler.postDelayed({ stepCursor() }, 20)
+        val started = SystemClock.uptimeMillis()
+        if (pendingLines != 0) {
+            val direction = pendingLines.sign
+            pendingLines -= direction
+            moveLine(direction)
+        } else if (pendingCursor != 0) {
+            val direction = pendingCursor.sign
+            pendingCursor -= direction
+            moveCursor(direction)
+        } else {
+            cursorStepping = false
+            if (cursorEnding) stopCursor()
+            return
+        }
+        lastCursorStep = SystemClock.uptimeMillis()
+        handler.postAtTime({ stepCursor() }, started + 20)
     }
 
-    override fun onCursorEnd() = stopCursor()
+    /** A quick slide ends before its last step; the caret still goes as far as the finger did. */
+    override fun onCursorEnd() {
+        if (cursorStepping) cursorEnding = true else stopCursor()
+    }
+
+    /**
+     * Some apps redraw after an arrow key with the text they had before it, which would erase a
+     * letter typed in between. So a key pressed right after a step stops the steps still to come
+     * and waits for the last one to settle. Keys pressed meanwhile keep their order.
+     */
+    private fun afterCursorSteps(work: () -> Unit) {
+        dropCursorSteps()
+        val settled = lastCursorStep + CURSOR_SETTLE_MS
+        if (SystemClock.uptimeMillis() >= settled) work() else handler.postAtTime(work, settled)
+    }
+
+    private fun dropCursorSteps() {
+        pendingCursor = 0
+        pendingLines = 0
+    }
 
     private fun stopCursor() {
-        pendingCursor = 0
+        dropCursorSteps()
+        cursorEnding = false
         handler.postDelayed({ updateKeyboard() }, 30)
     }
 
     private fun moveCursor(direction: Int) {
-        if (session.isComposing) return
+        if (session.isComposing || atTextEdge(direction)) return
         edit { sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
         session.reset()
         automaticSpace = false
+    }
+
+    /** The app knows where its lines wrap, so it moves the caret. One-line fields have no other line. */
+    private fun moveLine(direction: Int) {
+        val multiline = (editorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+        if (session.isComposing || !(multiline || rawKeyField) || atTextEdge(direction)) return
+        edit { sendDownUpKeyEvents(if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) }
+        session.reset()
+        automaticSpace = false
+    }
+
+    /** An arrow key pressed at the end of the text would move focus to another control in the app. */
+    private fun atTextEdge(direction: Int): Boolean {
+        if (rawKeyField) return false
+        val next = if (direction < 0) ic?.getTextBeforeCursor(1, 0) else ic?.getTextAfterCursor(1, 0)
+        return next?.isEmpty() == true && !hasSelection()
     }
 
     override fun onDestroy() {
@@ -1019,6 +1073,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     companion object {
         private const val PREFS = "neptype.keyboard"
+        private const val CURSOR_SETTLE_MS = 60L
         private const val SPELLINGS = "neptype.keyboard.spellings.v2"
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
