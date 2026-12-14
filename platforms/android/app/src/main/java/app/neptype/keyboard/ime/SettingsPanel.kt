@@ -39,10 +39,12 @@ class SettingsPanel(
     private val colors: KeyboardColors,
     barHeight: Int,
     private var language: TypingLanguage,
+    private val numberRowOn: Boolean,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
         fun onLanguage(language: TypingLanguage)
+        fun onNumberRow(on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
         fun onClose()
@@ -126,29 +128,31 @@ class SettingsPanel(
         orientation = VERTICAL
         background = rounded(colors.key, context.dpf(10f))
         // The first tap felt after turning it on shows what the setting does.
-        addView(switch("Haptic feedback", KeyTaps))
+        addView(switch("Haptic feedback", KeyTaps.enabled) { KeyTaps.set(context, it) })
         addView(divider())
-        addView(switch("Key preview", KeyPreview))
+        addView(switch("Key preview", KeyPreview.enabled) { KeyPreview.set(context, it) })
+        addView(divider())
+        addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())
         addView(link("Open NepType") { listener.onOpenApp() })
     }
 
-    private fun switch(title: String, setting: SavedSwitch) = Switch(context).apply {
+    private fun switch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(context).apply {
         text = title
         textSize = 16f
         setTextColor(colors.text)
         minHeight = context.dp(46)
         setPadding(context.dp(14), 0, context.dp(14), 0)
-        isChecked = setting.enabled
+        isChecked = checked
         // Android fades its own track so much that on and off look alike on these colours.
         trackDrawable = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_checked), track(SetupStyle.blue))
             addState(intArrayOf(), track(colors.settingsOff))
         }
         thumbDrawable = rounded(Color.WHITE, context.dpf(13f), context.dp(3), Color.TRANSPARENT).apply { setSize(context.dp(26), context.dp(26)) }
-        setOnCheckedChangeListener { view, on -> setting.set(context, on); view.tapFeedback() }
+        setOnCheckedChangeListener { view, on -> onChange(on); view.tapFeedback() }
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 

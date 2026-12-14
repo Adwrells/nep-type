@@ -3,6 +3,7 @@ package app.neptype.keyboard.ime
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -104,6 +105,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private var colors: KeyboardColors? = null
     private var dark: Boolean? = null
     private lateinit var pages: Map<Page, List<List<Key>>>
+    private lateinit var numberRow: List<Key>
+    private var showsNumberRow = false
     private lateinit var numbersKey: Key
     private lateinit var emojiKey: Key
     private lateinit var shiftKey: Key
@@ -170,6 +173,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         view.listener = this
         view.colors = palette
         keyboard = view
+        showsNumberRow = savedNumberRow && numberRowFits
+        view.showsNumberRow = showsNumberRow
         val frame = FrameLayout(this)
         frame.setBackgroundColor(palette.background)
         frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -234,6 +239,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             Page.SYMBOLS to rows(Page.SYMBOLS, listOf("1234567890", "-/:;()$&@\"", ".,?!'")),
             Page.MORE_SYMBOLS to rows(Page.MORE_SYMBOLS, listOf("[]{}#%^*+=", "_\\|~<>€£¥", ".,?!'"))
         )
+        // Built once; shown above the letters only while the setting is on.
+        numberRow = "1234567890".map { character(it.toString(), 22f) }
         numbersKey = Key("123", Key.Kind.IMMEDIATE, "Numbers and symbols", "numbers").also { it.textSize = 18f }
         commaKey = Key(",", Key.Kind.CHARACTER, "Comma", "comma")
         stopKey = Key(".", Key.Kind.CHARACTER, "Full stop", "stop")
@@ -392,13 +399,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val globe = !systemSwitcher && Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
         if (globeShown != globe) { buildBottomRow(globe); shownPage = null }
         if (shownPage == page) return
-        val rows = pages[page] ?: return
+        val pageRows = pages[page] ?: return
         shownPage = page
         val letters = page == Page.LETTERS
         numbersKey.label = if (letters) "123" else "ABC"
         numbersKey.description = if (letters) "Numbers and symbols" else "Letters"
         shownUppercase = null
-        view.show(rows + listOf(bottomRow))
+        view.show((if (letters && showsNumberRow) listOf(numberRow) else emptyList()) + pageRows + listOf(bottomRow))
     }
 
     private fun updateCase() {
@@ -425,8 +432,9 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, object : SettingsPanel.Listener {
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, object : SettingsPanel.Listener {
             override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
+            override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
             override fun onOpenApp() = openApp()
             override fun onClose() = hideSettings()
@@ -441,9 +449,27 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val panel = settingsPanel ?: return
         root?.removeView(panel)
         settingsPanel = null
+        applyNumberRowChoice()
         keyboard?.keysHidden = false
         keyboard?.barHidden = false
         updateKeyboard()
+    }
+
+    private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
+    /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
+    private val numberRowFits get() = resources.configuration.let {
+        it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
+    }
+
+    /** Applies a Number row choice made while the panel covered the keys. */
+    private fun applyNumberRowChoice() {
+        val wanted = savedNumberRow && numberRowFits
+        if (showsNumberRow == wanted) return
+        showsNumberRow = wanted
+        // The row lives on the letters page; show it if it was turned on from 123.
+        if (wanted) page = Page.LETTERS
+        shownPage = null
+        keyboard?.showsNumberRow = wanted
     }
 
     private fun openApp() {
@@ -1173,6 +1199,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
+        private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
 
