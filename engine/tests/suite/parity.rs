@@ -1,7 +1,7 @@
 use serde_json::Value;
 #[test]
 fn standalone_dictionary_behavior() {
-    let corpus = include_str!("../../shared/fixtures/standalone-baseline.jsonl");
+    let corpus = include_str!("../../../shared/fixtures/standalone-baseline.jsonl");
     let mut count = 0;
     for line in corpus.lines() {
         let case: Value = serde_json::from_str(line).unwrap();

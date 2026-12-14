@@ -33,7 +33,7 @@ jobs:
           workspaces: engine
       - run: python scripts/fetch-runtime-dictionary.py
       - run: python scripts/engine-data.py check
-      - run: cargo test --locked --release --manifest-path engine/Cargo.toml
+      - run: cargo test --locked --profile ci-test --manifest-path engine/Cargo.toml
       - run: cargo build --locked --release --manifest-path engine/Cargo.toml
       - run: python shared/tests/native_release_dictionary.py engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll
       - run: python shared/tests/windows_pad_regression.py engine/target/x86_64-pc-windows-msvc/release/neptype_engine.dll

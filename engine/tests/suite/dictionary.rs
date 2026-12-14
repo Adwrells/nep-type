@@ -25,7 +25,7 @@ fn every_packed_row_matches_its_source() {
         ("roman-nepali-intentional.tsv.gz", false, "intentional_rows"),
         ("roman-nepali-typos.tsv.gz", true, "typo_rows"),
     ] {
-        let checks: serde_json::Value = serde_json::from_str(include_str!("../data/decoded-checksums.json")).unwrap();
+        let checks: serde_json::Value = serde_json::from_str(include_str!("../../data/decoded-checksums.json")).unwrap();
         let key = if typos { "typos" } else { "intentional" };
         let expected_hash = checks[key].as_str().unwrap();
         let mut hash = Sha256::new();
