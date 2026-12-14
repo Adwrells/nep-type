@@ -269,11 +269,13 @@ impl Dictionaries {
     /// One- and two-letter inputs are letters and syllables, so the context decides those.
     pub fn stays_english(&self, key: &str) -> bool {
         static EVERYDAY: OnceLock<Vec<&'static str>> = OnceLock::new();
+        let everyday = EVERYDAY.get_or_init(|| ENGLISH_EVERYDAY.lines().filter(|l| !l.starts_with('#')).collect());
+        key.len() > 2 && (everyday.binary_search(&key).is_ok() || (self.english_common(key) && !self.either_language(key)))
+    }
+    /// Whether `key` is both a common English word and an everyday Nepali word (man, pet, her).
+    pub fn either_language(&self, key: &str) -> bool {
         static EITHER: OnceLock<Vec<&'static str>> = OnceLock::new();
-        let list = |text: &'static str| text.lines().filter(|l| !l.starts_with('#')).collect::<Vec<_>>();
-        key.len() > 2
-            && (EVERYDAY.get_or_init(|| list(ENGLISH_EVERYDAY)).binary_search(&key).is_ok()
-                || (self.english_common(key) && EITHER.get_or_init(|| list(ENGLISH_OR_NEPALI)).binary_search(&key).is_err()))
+        EITHER.get_or_init(|| ENGLISH_OR_NEPALI.lines().filter(|l| !l.starts_with('#')).collect()).binary_search(&key).is_ok()
     }
     /// How often `word` appears in the trusted list; 0 when it is not there.
     pub fn frequency(&self, word: &str) -> u32 {

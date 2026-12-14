@@ -59,6 +59,34 @@ fn pet_is_the_stomach_unless_the_sentence_is_english() {
 }
 
 #[test]
+fn nepali_words_that_look_english_come_first_in_nepali() {
+    for (typed, nepali) in [
+        ("kin", "किन"), ("nun", "नुन"), ("dine", "दिने"), ("re", "रे"), ("chin", "छिन"),
+        ("pat", "पात"), ("tan", "तन"), ("hare", "हरे"), ("mama", "मामा"), ("ram", "राम"),
+    ] {
+        assert_eq!(render(typed, 0), nepali);
+        let choice = core::context(typed, 0).remove(0);
+        assert!(core::contextual_candidates(&choice, 0).contains(&typed.to_string()), "{typed} is still offered");
+    }
+    assert_eq!(render("dal ma nun dherai bhayo", 0), "दाल मा नुन धेरै भयो");
+    assert_eq!(render("malai dine kura", 0), "मलाई दिने कुरा");
+    assert_eq!(render("ram ghar aayo", 0), "राम घर आयो");
+    assert_eq!(render("the hare is fast", 0), "the hare is fast");
+    assert_eq!(render("my mama is here", 0), "my mama is here");
+    assert_eq!(render("RAM", 0), "RAM");
+}
+
+#[test]
+fn a_word_of_both_languages_stays_english_in_an_english_sentence() {
+    for sentence in ["we dine at home", "he broke his chin", "i love my mama", "our pet dog", "my chin hurts", "i want to dine out", "she has a pet"] {
+        assert_eq!(render(sentence, 0), sentence);
+    }
+    // English nouns alone do not make a sentence English.
+    assert_eq!(render("birthday ko gift k dine", 0), "birthday को gift के दिने");
+    assert_eq!(render("mero phone ko ram kam cha", 0), "मेरो phone को राम काम छ");
+}
+
+#[test]
 fn names_and_places_are_still_nepali() {
     assert_eq!(render("paris ramro sahar ho", 0), "पेरिस राम्रो सहर हो");
     assert_eq!(render("dev", 0), "देव");

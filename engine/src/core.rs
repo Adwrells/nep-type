@@ -1317,6 +1317,11 @@ pub fn contextual_candidates(choice: &Choice, mode: u8) -> Vec<String> {
     }
     c
 }
+/// English grammar words people do not mix into a Nepali sentence, sorted.
+const ENGLISH_GRAMMAR: [&str; 29] = [
+    "a", "an", "and", "are", "at", "for", "from", "he", "his", "i", "in", "is", "it", "my", "of", "on", "our", "she", "that", "the", "their", "they",
+    "this", "to", "was", "we", "with", "you", "your",
+];
 pub fn context(source: &str, mode: u8) -> Vec<Choice> {
     struct Evidence {
         e: i32,
@@ -1432,6 +1437,15 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
         .collect();
     // A name is written in Nepali only in a sentence that is not mostly English.
     let english_sentence = evidence.iter().filter(|v| v.english).count() > evidence.iter().filter(|v| v.nepali).count();
+    // A word of both languages stays in Roman letters in a sentence that is clearly English: it
+    // has an English grammar word, two or more English words and fewer Nepali ones (my mama said).
+    let grammar: Vec<bool> = words.iter().map(|w| ENGLISH_GRAMMAR.binary_search(&w.text.to_lowercase().as_str()).is_ok()).collect();
+    let among_english = |i: usize| {
+        let others = || (0..words.len()).filter(move |&j| j != i);
+        let english = others().filter(|&j| evidence[j].english || grammar[j]).count();
+        let nepali = others().filter(|&j| evidence[j].nepali && !grammar[j]).count();
+        others().any(|j| grammar[j]) && english >= 2 && english > nepali
+    };
     let contiguous = |a: usize, b: usize| {
         !words[a].literal
             && !words[b].literal
@@ -1454,7 +1468,7 @@ pub fn context(source: &str, mode: u8) -> Vec<Choice> {
                     preferred: w.text.clone(),
                     uncertain: false,
                 }
-            } else if d.common.contains(&key) || (mode == 0 && d.stays_english(&key)) {
+            } else if d.common.contains(&key) || (mode == 0 && (d.stays_english(&key) || (d.either_language(&key) && among_english(i)))) {
                 Choice {
                     token: w.clone(),
                     preferred: w.text.clone(),

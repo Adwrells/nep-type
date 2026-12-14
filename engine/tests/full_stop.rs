@@ -15,7 +15,7 @@ fn session(roman: &str) -> Vec<String> {
 fn a_sentence_still_ends_with_the_purnabiram() {
     assert_eq!(render("ghar.", 0), "घर।");
     assert_eq!(render("ma ghar janchu. timi?", 0), "म घर जान्छु। तिमी?");
-    assert_eq!(render("dr. ram", 0), "dr. ram");
+    assert_eq!(render("dr. ram", 0), "dr. राम");
 }
 
 #[test]

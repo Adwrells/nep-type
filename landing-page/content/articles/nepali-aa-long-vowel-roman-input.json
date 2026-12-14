@@ -5,7 +5,7 @@
   "published": "2026-11-23",
   "primaryQuery": "when to type aa for आ in Roman Nepali typing",
   "searchIntent": "Get the long vowel आ right when typing Nepali in Roman letters: know when a single a is enough, when aa is needed, and what to do when one spelling can be two words.",
-  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while gajar loses its आ and sag and mama stay Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); common words keep their reading when doubled (bhaat and bhat both give भात; haami and hami both give हामी); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
+  "originalValue": "Thirty current-engine checks, with every sentence and single word also typed key by key in the real pad in both locales with Copy and clipboard readback. Findings shown: aa writes आ and a final single a is dropped in words the pad does not know (jhola झोल, jholaa झोला); casual one-a spellings work only for known words (khana, nam, kam) while gajar loses its आ and sag stays Roman in Nepali + EN; doubling only one a gives another real word (tara तर, taara तार, taaraa तारा; khaana खान; chhaata छात); common words keep their reading when doubled (bhaat and bhat both give भात; haami and hami both give हामी); and kam gives काम first, with कम picked from the suggestion bar (clicked in the pad: पैसा कम छ।). No spelling rule, dictionary coverage or spell-check feature is claimed.",
   "overlapReview": "The typing guide and the mixed-language article each explain in a short passage that pani offers पानी and पनि and that a suggestion applies to one occurrence; the Romanized-keyboard article mentions the same pair once. None explains the a/aa rule, the dropped final a, half-doubled spellings or doubled spellings that go wrong. The short and long vowels article covers only ि/ी and ु/ू and is linked here. The practice article has one missing-ा repair (bihan) without a rule. This page takes over the queued pani candidate: pani/paani appears as one line with a link to the mixed-language article rather than a second walkthrough. The dental-retroflex candidate (त/ट) stays separate and held. Broad tool and beginner intent stay on the homepage and guide.",
   "keywordEvidence": {
     "measured": false,
@@ -134,7 +134,7 @@
         "source": "aaja mama aaunuhunchha.",
         "mode": 0
       },
-      "expectedText": "आज mama आउनुहुन्छ।"
+      "expectedText": "आज मामा आउनुहुन्छ।"
     },
     {
       "request": {
@@ -325,7 +325,7 @@
       ],
       [
         "Common words work with one a; words the pad does not know need aa",
-        "Words the pad knows come out right with one a: khana pakyo. gives खाना पाक्यो।, nam gives नाम, kam gives काम and saman gives सामान. In Nepali + EN mode a spelling the pad does not recognise as Nepali can stay in Roman letters: sag ra saman kinnu. gave sag र सामान किन्नु।, and mama stayed in aaja mama aaunuhunchha. With aa in each place, saag ra saamaan kinnu. gives साग र सामान किन्नु।. When a word comes out short or stays in Roman letters, add the missing a.",
+        "Words the pad knows come out right with one a: khana pakyo. gives खाना पाक्यो।, nam gives नाम, kam gives काम and saman gives सामान. In Nepali + EN mode a spelling the pad does not recognise as Nepali can stay in Roman letters: sag ra saman kinnu. gave sag र सामान किन्नु।. With aa in each place, saag ra saamaan kinnu. gives साग र सामान किन्नु।. When a word comes out short or stays in Roman letters, add the missing a.",
         {
           "examples": [
             [
@@ -452,7 +452,7 @@
       ],
       [
         "चलनचल्तीका शब्द एउटा a ले आउँछन्, नचिनेका शब्दमा aa चाहिन्छ",
-        "प्याडले चिनेका शब्द एउटा a लेख्दा पनि ठीक आउँछन्: khana pakyo. लेख्दा खाना पाक्यो। आउँछ, nam लेख्दा नाम, kam लेख्दा काम र saman लेख्दा सामान। Nepali + EN मोडमा प्याडले नेपाली भनेर नचिनेको हिज्जे रोमनमै रहन सक्छ: sag ra saman kinnu. लेख्दा sag र सामान किन्नु। आयो, र aaja mama aaunuhunchha. मा mama रह्यो। हरेक आ मा aa राखेर saag ra saamaan kinnu. लेख्दा साग र सामान किन्नु। आउँछ। शब्द छोटो आयो वा रोमनमै रह्यो भने छुटेको a थप्नुहोस्।",
+        "प्याडले चिनेका शब्द एउटा a लेख्दा पनि ठीक आउँछन्: khana pakyo. लेख्दा खाना पाक्यो। आउँछ, nam लेख्दा नाम, kam लेख्दा काम र saman लेख्दा सामान। Nepali + EN मोडमा प्याडले नेपाली भनेर नचिनेको हिज्जे रोमनमै रहन सक्छ: sag ra saman kinnu. लेख्दा sag र सामान किन्नु। आयो। हरेक आ मा aa राखेर saag ra saamaan kinnu. लेख्दा साग र सामान किन्नु। आउँछ। शब्द छोटो आयो वा रोमनमै रह्यो भने छुटेको a थप्नुहोस्।",
         {
           "examples": [
             [
@@ -547,5 +547,5 @@
     ],
     "pass": "Humanizer pass on 2026-11-23 over the first draft, both languages (draft kept in the run report). Marked tells in English: the staged heading opener 'The simple rule:'; the not-X-but-Y line 'It is not enough to remember this for one letter; it applies to every आ'; the unsupported 'Many people write'; the staging sentence 'Less common words are a different story'; the short emphatic 'The a at the end of the word matters too.' followed by a bare instruction; 'actually'; the filler contrast 'and aa cannot help there'; 'works the other way round'; and the generic closer 'The pad does not check your spelling, so read the output once before you copy', the same closing shape as earlier articles. In Nepali the matching सजिलो नियम opener, the मात्र होइन contrast, धेरै जनाले, कुरा भने अर्कै छ, महत्त्वपूर्ण छ, वास्तवमा, उल्टो हुन्छ and the प्याडले हिज्जे जाँच्दैन closer. Rewrites: each staged line replaced by the result it introduced; the dropped final a is now scoped to words the pad does not know; the Roman-letters sentence now says what was observed (a spelling not recognised as Nepali) instead of 'a short spelling'; an explicit instruction to return to the usual spelling was added from the bhaat/bhat result already in the draft; the closer became a specific check for a missing ा. Reread both versions for equal instructions. Examples, links, checks and research are identical between draft and final. This is an AI editing pass, not human or expert review. 2026-11-29 revision: bajar and kera now convert correctly, so the examples use gajar and gaajar, checked against the current engine. Only example words changed in both languages. 2026-12-05 revision (branch engine/fallback-suggestions): with the trusted word list, gajar, taara, chhaata and haami now come out right, so the examples use saman and saamaan, the doubling paragraph says taara and chhaata work either way, and haami was dropped from the doubling warning; both languages. This is an AI editing pass, not human or expert review."
   },
-  "modified": "2026-12-08"
+  "modified": "2026-12-13"
 }
