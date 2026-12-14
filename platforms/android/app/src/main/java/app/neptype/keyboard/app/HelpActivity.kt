@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -19,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import app.neptype.keyboard.R
+import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.ime.KeyTaps
 import app.neptype.keyboard.ui.Graphite
 import app.neptype.keyboard.ui.MaxWidthFrame
@@ -112,10 +112,10 @@ class HelpActivity : Activity() {
             if (ReviewRequest.openStore(this)) review.recordStoreOpened()
         }
         val report = feedbackRow(R.drawable.ic_flag, "Report a typing problem", "Tell us about a wrong word.") {
-            // No editor text or example is put into the URL. People choose what to submit.
+            // No editor text is put into the link. People choose what to submit.
             analytics.capture(Analytics.Event.FEEDBACK_OPENED)
             review.recordProblem()
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml"))) }
+            WordReport().open(this)
         }
         add(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
