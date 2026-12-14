@@ -49,11 +49,18 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private val handler = Handler(Looper.getMainLooper())
 
     // Typing state
-    private val session = InputSession()
+    private var session = InputSession()
     private var shift = Shift.AUTOMATIC
     private var lastShiftTap = 0L
     private var page = Page.LETTERS
     private var orderedCandidates: List<String> = emptyList()
+    /** Whole words for the unfinished letters. Only a tap writes one, never Space. */
+    private var completions: List<String> = emptyList()
+    /** Counts changes to the word being typed, so an answer for older letters is dropped. */
+    @Volatile private var completionRequest = 0
+    /** The last completion tapped, and the session before it, while the caret stays beside the word. */
+    private var tapped: TappedCompletion? = null
+    private var sessionBeforeTap: InputSession? = null
     private var candidatePage = 0
     /** A spelling picked by paging. Null means the first suggestion is accepted. */
     private var pagedChoice: String? = null
@@ -128,7 +135,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)
         // Load dictionary data before the first key rather than during it.
-        warmup.execute { runCatching { InputSession().append("namaste") } }
+        background.execute { runCatching { InputSession().append("namaste") } }
     }
 
     // MARK: - Saved choices
@@ -255,6 +262,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             (attribute?.packageName == packageName && attribute.privateImeOptions == ROMAN_INPUT_OPTION)
         if (!restarting) {
             forgetComposition()
+            forgetTapped()
             shift = Shift.AUTOMATIC
             lastSpaceTap = 0
             caretWord = null
@@ -307,6 +315,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         } else if (!withinOwnEditGrace) {
             if (session.context.isNotEmpty()) session.reset()
             automaticSpace = false
+            if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) forgetTapped()
         }
         updateKeyboard()
     }
@@ -367,10 +376,11 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun updateBar(view: KeyboardView, literal: Boolean) {
         updateCaretWord(literal)
         updateFullStopChoices(literal)
-        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }
-        val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: ""
-        val original = if (session.isComposing) session.roman else caretRoman
-        view.setPredictions(values.map { Prediction(it, it == accepted, it == original) })
+        val undo = tappedAtCaret(literal)
+        val values = if (literal) emptyList() else if (session.isComposing) displayedCandidates() else fullStopChoices.ifEmpty { caretPage() }.ifEmpty { if (undo == null) emptyList() else listOf(undo.value, undo.typed) }
+        val accepted = if (session.isComposing) acceptedText else fullStopChoices.firstOrNull() ?: caretWord?.text ?: undo?.value ?: ""
+        val original = if (session.isComposing) session.roman else undo?.typed ?: caretRoman
+        view.setPredictions(values.map { Prediction(it, it == accepted, it == original, typedPart(it)) })
         updateAllSuggestions(view, literal)
         view.modeTitle = if (literal) "English" else modeName(session.language)
         view.modeEnabled = !literal
@@ -485,6 +495,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun refreshCandidates() {
         candidatePage = 0
         pagedChoice = null
+        completions = emptyList()
+        completionRequest++
         if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
         val values = session.candidates.take(30).toMutableList()
         // A Nepali word taken up again keeps its own spelling first.
@@ -495,7 +507,35 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         }
         addJoinedWord(values)
         orderedCandidates = values
+        requestCompletions()
     }
+
+    /** Only for a new word at the end of the text, never while a word already there is changed. */
+    private val mayComplete get() = session.isComposing && !literalField && session.language != TypingLanguage.ENGLISH &&
+        session.tail == 0 && !session.continuesNepali && !textFollowsWord && joinedAfter == null && alternatives.isNotEmpty()
+
+    /** Looked up off the main thread, so the typed letter and its spellings never wait for it. */
+    private fun requestCompletions() {
+        if (!mayComplete) return
+        val request = completionRequest
+        val roman = session.roman
+        val language = session.language
+        background.execute {
+            if (request != completionRequest) return@execute
+            val found = runCatching { engine.completions(roman, language) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) handler.post { showCompletions(request, found) }
+        }
+    }
+
+    private fun showCompletions(request: Int, found: List<String>) {
+        // Pages already turned stay as they are.
+        if (request != completionRequest || !mayComplete || candidatePage != 0) return
+        completions = found.filter { it != session.roman && it !in alternatives }
+        keyboard?.let { updateBar(it, literalField) }
+    }
+
+    /** How much of a completion is typed already; null for a spelling. */
+    private fun typedPart(value: String) = if (value in completions) Completions.typedLength(value, alternatives) else null
 
     /**
      * Letters typed right before a word may be a new word or the start of that one (m before
@@ -515,29 +555,30 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private val alternatives get() = orderedCandidates.filter { it != session.roman }
-    private fun candidatePageCount() = maxOf(1, (alternatives.size + 1) / 2)
-    private fun displayedCandidates() = listOf(session.roman) + alternatives.drop(candidatePage * 2).take(2)
+    private fun displayedCandidates() = Completions.page(session.roman, alternatives, completions, candidatePage)
 
     private fun changeCandidatePage(offset: Int) {
         if (!session.isComposing && caretWord != null && !literalField) {
-            val pages = maxOf(1, (caretChoices.size + 1) / 2)
+            val pages = maxOf(1, (caretOthers().size + 1) / 2)
             candidatePage = (candidatePage + offset + pages) % pages
             updateKeyboard()
             return
         }
         if (!session.isComposing || literalField) return
-        val count = candidatePageCount()
+        val count = Completions.pageCount(alternatives.size, completions.size)
         candidatePage = (candidatePage + offset + count) % count
         // The accepted word must always be one the user can see.
-        pagedChoice = if (candidatePage == 0) null else alternatives.drop(candidatePage * 2).firstOrNull()
+        pagedChoice = if (candidatePage == 0) null else displayedCandidates().getOrNull(1)
         updateKeyboard()
     }
 
     private fun choose(value: String) {
         hideAllSuggestions()
         if (!session.isComposing && value in fullStopChoices) { replaceFullStop(value); return }
+        if (!session.isComposing && value == tapped?.typed) { restoreTypedLetters(); return }
         if (!session.isComposing) { replaceCaretWord(value); return }
         confirmOwnership()
+        if (session.isComposing && value in completions) { complete(value); return }
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
         val after = joinedAfter
         if (after != null && value == joinedValue) { joinWords(after, value); return }
@@ -550,14 +591,59 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
+    /**
+     * Writes a whole word for unfinished letters. They are not a spelling of it, so they go into
+     * neither the saved spellings nor typedRoman.
+     */
+    private fun complete(value: String) {
+        val before = session.copy()
+        if (!mayComplete || !session.complete(value)) { updateKeyboard(); return }
+        endComposition()
+        edit { it.commitText("$value ", 1) }
+        tapped = TappedCompletion(value, before.roman)
+        sessionBeforeTap = before
+        automaticSpace = true
+        lastSpaceTap = 0
+        shift = if (shift == Shift.LOCKED) Shift.LOCKED else Shift.AUTOMATIC
+        updateKeyboard()
+    }
+
+    private fun forgetTapped() { tapped = null; sessionBeforeTap = null }
+
+    /** The completion just tapped, while the caret is still beside it. */
+    private fun tappedAtCaret(literal: Boolean): TappedCompletion? {
+        val word = tapped ?: return null
+        if (literal || session.isComposing || hasSelection() || word.written(before(), after(1)) == null) forgetTapped()
+        return tapped
+    }
+
+    /** A wrong tap: the typed letters come back as the word being typed. */
+    private fun restoreTypedLetters() {
+        val word = tappedAtCaret(literalField)
+        val typed = sessionBeforeTap
+        val written = word?.written(before(), after(1))
+        forgetTapped()
+        if (typed == null || written == null) { updateKeyboard(); return }
+        session = typed
+        compositionGeneration = inputGeneration
+        automaticSpace = false
+        edit { connection ->
+            connection.beginBatchEdit()
+            connection.deleteSurroundingText(written.length, 0)
+            refreshMarked()
+            connection.endBatchEdit()
+        }
+        refreshCandidates()
+        updateKeyboard()
+    }
+
     /** Everything the bar could show for the word being typed or the word at the caret. */
     private fun allSuggestions(literal: Boolean): Triple<List<String>, String, String>? {
         if (literal) return null
-        if (session.isComposing) return Triple(listOf(session.roman) + alternatives, acceptedText, session.roman)
+        if (session.isComposing) return Triple(listOf(session.roman) + alternatives + completions, acceptedText, session.roman)
         val word = caretWord ?: return null
-        val roman = caretRoman
-        val others = (if (roman.isEmpty() || roman == word.text) emptyList() else listOf(roman)) + caretChoices
-        return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, roman)
+        val others = caretOthers()
+        return if (others.isEmpty()) null else Triple(listOf(word.text) + others, word.text, tapped?.typed ?: caretRoman)
     }
 
     /** The chevron appears only when the bar cannot show every suggestion. */
@@ -565,12 +651,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val all = allSuggestions(literal)
         val count = all?.first?.size ?: 0
         candidatePanel?.let { panel ->
-            if (all == null || count <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third)
+            if (all == null || count <= 1) hideAllSuggestions() else panel.show(all.first, all.second, all.third, completionParts())
         }
         view.moreVisible = candidatePanel != null || count > 3
         view.moreOpen = candidatePanel != null
         view.moreDescription = if (candidatePanel == null) "Show all $count suggestions" else "Hide all suggestions"
     }
+
+    private fun completionParts() = completions.associateWith { typedPart(it) ?: 0 }
 
     private fun toggleAllSuggestions() {
         if (candidatePanel != null) { hideAllSuggestions(); updateKeyboard(); return }
@@ -583,7 +671,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (view.height - view.gridTop).toInt())
         params.topMargin = view.gridTop.toInt()
         frame.addView(panel, params)
-        panel.show(all.first, all.second, all.third)
+        panel.show(all.first, all.second, all.third, completionParts())
         candidatePanel = panel
         view.keysHidden = true
         updateKeyboard()
@@ -625,11 +713,16 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         caretWord = word
     }
 
+    /** The Roman typed for the word at the caret, then its other spellings. */
+    private fun caretOthers(): List<String> {
+        val word = caretWord ?: return emptyList()
+        return (listOfNotNull(tapped?.typed, caretRoman.ifEmpty { null }) + caretChoices).distinct().filter { it != word.text }
+    }
+
     /** The word as it is, then other spellings; a word with none shows nothing. */
     private fun caretPage(): List<String> {
         val word = caretWord ?: return emptyList()
-        val roman = caretRoman
-        val others = (if (roman.isEmpty() || roman == word.text) emptyList() else listOf(roman)) + caretChoices
+        val others = caretOthers()
         if (others.isEmpty()) return emptyList()
         return listOf(word.text) + others.drop(candidatePage * 2).take(2)
     }
@@ -957,6 +1050,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private fun setLanguage(mode: TypingLanguage) {
         if (literalField) return
         commitAccepted(keepContext = false)
+        forgetTapped()
         if (mode != TypingLanguage.ENGLISH) prefs.edit().putString(NEPALI_MODE, mode.raw).apply()
         chooseLanguage(mode)
         updateKeyboard()
@@ -1078,7 +1172,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
-        private val warmup = Executors.newSingleThreadExecutor()
+        /** Loads the dictionary, then looks up completions. */
+        private val background = Executors.newSingleThreadExecutor()
 
         fun modeName(language: TypingLanguage) = when (language) {
             TypingLanguage.NEPALI -> "Nepali + EN"
