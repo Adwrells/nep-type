@@ -640,7 +640,7 @@ final class KeyboardSetupViewController: UIViewController, UITextFieldDelegate {
 
 /// The haptic feedback switch in the app's settings, with what is still needed for it to work.
 final class KeyTapsRow: UIStackView {
-    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code, and your typing stays on your phone. It notes only which days you used it, for the anonymous usage count you can turn off in Help."
+    static let privacy = "iOS will warn that keyboards with Full Access can send what you type. NepType's keyboard has no internet code, and your typing stays on your phone. It keeps only the words you choose to report, and which days you used it, for the anonymous usage count you can turn off in Help."
     /// iPads have no haptics.
     static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 

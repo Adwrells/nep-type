@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 #if !NEPTYPE_CONTAINER_TEST
@@ -25,7 +26,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
     }
-    func sceneDidBecomeActive(_ scene: UIScene) { AppAnalytics.shared.becameActive() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppAnalytics.shared.becameActive()
+        Task { await WordReportModel.sendWaiting() }
+    }
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? WelcomeViewController)?.flushDraft()
         AppAnalytics.shared.backgrounded()
@@ -63,6 +67,9 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
     private var copyPrompt: CopyPromptView?
     private weak var suggestionDock: UIView?
     private var shareButton: UIButton?
+    private let wrongWord = UIButton(type: .system)
+    /// The word at the cursor, for "Wrong word?". Empty when the cursor is not on a word.
+    private var shownWord = WordReport()
     private let input = UITextView()
     private let inputHint = UILabel()
     private let output = UITextView()
@@ -253,7 +260,8 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         configure(output, editable: false)
         output.accessibilityLabel = "Nepali output"
         output.accessibilityIdentifier = "nepali-output"
-        output.heightAnchor.constraint(greaterThanOrEqualToConstant: 114).isActive = true
+        // With the 44-point report row below, the panel is as tall as before.
+        output.heightAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
         copy.configuration = actionStyle("Copy", symbol: "doc.on.doc", prominent: true)
         styleAction(copy)
         copy.accessibilityLabel = "Copy text"
@@ -268,6 +276,26 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let actions = row([share, copy], spacing: 8)
         actions.accessibilityIdentifier = "output-actions"
         let result = panel(output, heading: "नेपाली", action: actions, feedback: status)
+        var wrongStyle = UIButton.Configuration.plain()
+        wrongStyle.title = "Wrong word?"
+        wrongStyle.image = UIImage(systemName: "flag", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))
+        wrongStyle.imagePadding = 8
+        wrongStyle.baseForegroundColor = Graphite.ink
+        wrongStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var changed = attributes
+            changed.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15), maximumPointSize: 21)
+            return changed
+        }
+        wrongWord.configuration = wrongStyle
+        wrongWord.accessibilityIdentifier = "wrong-word"
+        wrongWord.accessibilityHint = "Opens a form to tell us about it."
+        wrongWord.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.openReport(self.shownWord, from: self)
+        }, for: .touchUpInside)
+        let reportRow = row([UIView(), wrongWord], spacing: 0)
+        wrongWord.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        (result as? UIStackView)?.addArrangedSubview(reportRow)
         let content = UIStackView(arrangedSubviews: [source, result])
         content.accessibilityIdentifier = "document-stack"
         content.axis = .vertical
@@ -500,6 +528,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         setCopyFeedback(false)
         copy.isEnabled = false
         shareButton?.isEnabled = false
+        shownWord = WordReport(mode: composer.state.language == .allNepali ? "all" : "mixed")
         for view in candidates.arrangedSubviews { candidates.removeArrangedSubview(view); view.removeFromSuperview() }
         let snapshot = composer
         let caret = input.selectedRange.location
@@ -519,12 +548,21 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
                 if self.userEditedPad { AppAnalytics.shared.conversionCompleted(milliseconds: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000) }
                 self.copy.isEnabled = !result.isEmpty
                 self.shareButton?.isEnabled = !result.isEmpty
+                // Kept in place but unseen, so the panel does not jump with the first letter.
+                self.wrongWord.alpha = result.isEmpty ? 0 : 1
+                self.wrongWord.isEnabled = !result.isEmpty
                 if let token {
                     let alternatives = choices.filter { $0 != token.text }
                     // Horizontal scrolling keeps every choice reachable on iPhone.
                     let visible = alternatives + [token.text]
-                    let selected = rendered.words.first { $0.source == token }
-                        .map { (result as NSString).substring(with: $0.outputRange) }
+                    let word = rendered.words.first { $0.source == token }
+                    let selected = word.map { (result as NSString).substring(with: $0.outputRange) }
+                    if let word, let selected {
+                        self.shownWord.typed = token.text
+                        self.shownWord.gave = selected
+                        self.shownWord.choices = alternatives
+                        self.shownWord.sentence = WordReport.sentence(in: result, around: word.outputRange)
+                    }
                     for (index, value) in visible.enumerated() {
                         var config = UIButton.Configuration.plain()
                         config.title = value
@@ -779,7 +817,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         let help = UIViewController()
         help.overrideUserInterfaceStyle = .dark
         help.view.backgroundColor = Graphite.background
-        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
+        let guidance = label("Space or Return inserts the highlighted suggestion. Tap the Roman word to keep it, or tap another spelling to use that instead.\n\nHold Space and slide to move the cursor, left and right or up and down between lines.\n\nDid you get a wrong word? Tap the arrow beside the suggestions, then \"Wrong word?\" at the end of the list.\n\nThe keyboard works offline and does not need Full Access.", size: 14, color: Graphite.ink)
         let slider = UISlider()
         slider.minimumValue = 16; slider.maximumValue = 28; slider.value = Float(points)
         slider.tintColor = Graphite.accent
@@ -798,7 +836,7 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         analytics.accessibilityIdentifier = "usage-analytics"
         analytics.addTarget(self, action: #selector(analyticsChanged(_:)), for: .valueChanged)
         let analyticsRow = row([label("Share anonymous usage analytics", size: 14, color: Graphite.ink), UIView(), analytics], spacing: 12)
-        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events.", size: 12)
+        let privacy = label("PostHog counts app opens, typing-pad actions, keyboard setup steps, whether the keyboard is turned on, how you heard about NepType if you answer, coarse conversion timing, numeric OS health reports and, if you allow Full Access, which days you used the keyboard, with a random installation ID. Your typed text, suggestions, and clipboard contents are never sent. The keyboard itself stays offline, and nothing is noted about what you type, when in the day or in which app. Turn this off to stop collecting usage events. A word report is separate: it sends only what you see on it, after you press Send. One made on the keyboard is sent when you next open this app.", size: 12)
         let setUp = SetupStyle.primary("Set up keyboard", nil, id: "help-keyboard-setup")
         setUp.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.showKeyboardSetup() }
@@ -808,7 +846,10 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         practice.addAction(UIAction { [weak self] _ in
             self?.presentedViewController?.dismiss(animated: true) { self?.input.becomeFirstResponder() }
         }, for: .touchUpInside)
-        let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self] in self?.openFeedback() })
+        let feedback = FeedbackPanel(rate: { [weak self] in self?.openStoreReview() }, report: { [weak self, weak help] in
+            guard let self, let help else { return }
+            self.openReport(WordReport(mode: self.shownWord.mode), from: help)
+        })
         let keyTaps = KeyTapSettings()
         let taps = KeyTapsRow(settings: keyTaps) { [weak self, weak help] in
             guard let help else { return }
@@ -859,11 +900,17 @@ final class WelcomeViewController: UIViewController, UITextViewDelegate {
         present(sheet, animated: true)
         AppAnalytics.shared.capture(.shareOpened)
     }
-    private func openFeedback() {
+    /// Only the form's own Send button sends anything.
+    private func openReport(_ report: WordReport, from presenter: UIViewController) {
+        guard presenter.presentedViewController == nil else { return }
         AppAnalytics.shared.capture(.feedbackOpened)
         reviewRequest.recordProblem()
-        // No editor text or example is put into the URL. Users choose what to submit.
-        if let url = URL(string: "https://github.com/anuphunt/nep-type/issues/new?template=typing-problem.yml") { UIApplication.shared.open(url) }
+        blockReviewThisVisit()
+        view.endEditing(true)
+        let form = UIHostingController(rootView: WordReportForm(model: WordReportModel(report)) { [weak presenter] in presenter?.dismiss(animated: true) })
+        form.view.accessibilityIdentifier = "word-report"
+        form.overrideUserInterfaceStyle = .dark
+        presenter.present(form, animated: true)
     }
     @objc private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) else { return }
