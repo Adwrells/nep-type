@@ -3,6 +3,7 @@ package app.neptype.keyboard.ime
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -171,7 +172,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         view.listener = this
         view.colors = palette
         keyboard = view
-        showsNumberRow = prefs.getBoolean(NUMBER_ROW, false)
+        showsNumberRow = savedNumberRow && numberRowFits
         view.showsNumberRow = showsNumberRow
         val frame = FrameLayout(this)
         frame.setBackgroundColor(palette.background)
@@ -430,7 +431,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, showsNumberRow, object : SettingsPanel.Listener {
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, object : SettingsPanel.Listener {
             override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
@@ -453,9 +454,15 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         updateKeyboard()
     }
 
+    private val savedNumberRow get() = prefs.getBoolean(NUMBER_ROW, false)
+    /** On a phone held sideways, one more row would cover the text being typed. Rotating rebuilds the keyboard. */
+    private val numberRowFits get() = resources.configuration.let {
+        it.orientation != Configuration.ORIENTATION_LANDSCAPE || it.smallestScreenWidthDp >= 600
+    }
+
     /** Applies a Number row choice made while the panel covered the keys. */
     private fun applyNumberRowChoice() {
-        val wanted = prefs.getBoolean(NUMBER_ROW, false)
+        val wanted = savedNumberRow && numberRowFits
         if (showsNumberRow == wanted) return
         showsNumberRow = wanted
         // The row lives on the letters page; show it if it was turned on from 123.
