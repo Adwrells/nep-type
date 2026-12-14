@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 @main
@@ -533,7 +534,54 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                         source.selectedRange = NSRange(location: word.location + 2, length: 0)
                         self.controller.textViewDidChangeSelection(source)
                     }
-                    self.waitFor("suggestions_in_final_view", { self.button("candidate-0") != nil }) { self.checkSoftwareKeyboard() }
+                    self.waitFor("suggestions_in_final_view", { self.button("candidate-0") != nil }) { self.checkReport() }
+                }
+            }
+        }
+    }
+    /// "Wrong word?" under the Nepali result. No report is sent anywhere: the sender is replaced.
+    func checkReport() {
+        let wrongWord = button("wrong-word")
+        checks["wrong_word_button_shown"] = wrongWord?.alpha == 1 && wrongWord?.isEnabled == true && (wrongWord?.bounds.height ?? 0) >= 44
+        wrongWord?.sendActions(for: .touchUpInside)
+        waitFor("wrong_word_opens_form", { (self.controller.presentedViewController as? UIHostingController<WordReportForm>)?.viewIfLoaded?.window != nil }) {
+            let form = self.controller.presentedViewController as! UIHostingController<WordReportForm>
+            let report = form.rootView.model.report
+            self.checks["report_has_word_at_cursor"] = report.typed == "bhetau" && report.gave == "भेटौँ" && report.mode == "mixed"
+            self.checks["report_offers_only_its_sentence"] = report.sentence == "भोलि meeting पछि भेटौँ"
+            self.checks["report_choices_leave_out_the_word"] = !form.rootView.model.choices.contains(report.gave) && !form.rootView.model.choices.contains(report.typed)
+            var requests: [URLRequest] = [], answer = 500
+            let model = WordReportModel(WordReport(typed: "jharna", gave: "झर्न", choices: ["झर्न", "झरना", "झर्ना", "झरन", "jharna"], sentence: "हामी झर्न हेर्न जाने", mode: "mixed"),
+                                        version: "1.2") { requests.append($0); return answer }
+            func sent() -> [String: String] { (requests.last?.httpBody).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:] }
+            form.rootView = WordReportForm(model: model) {}
+            self.checks["report_choices"] = model.choices == ["झरना", "झर्ना", "झरन"]
+            self.checks["report_sentence_off_until_added"] = model.body["sentence"] == nil && requests.isEmpty
+            model.pick("झरना")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                let picture = UIGraphicsImageRenderer(size: form.view.bounds.size).image { _ in form.view.drawHierarchy(in: form.view.bounds, afterScreenUpdates: true) }
+                try? picture.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-report.png"))
+                Task { @MainActor in
+                    await model.submit()
+                    self.checks["report_fields"] = sent() == ["kind": "word", "platform": "ios", "version": "1.2", "mode": "mixed",
+                                                              "typed": "jharna", "gave": "झर्न", "expected": "झरना"]
+                    self.checks["report_goes_to_neptype"] = requests.last?.url?.absoluteString == "https://neptype.com/api/report" && requests.last?.httpMethod == "POST"
+                    self.checks["failed_report_keeps_the_form"] = model.stage == .failed && model.expected == "झरना"
+                    model.pick("झरना"); self.checks["choice_can_be_cleared"] = model.expected.isEmpty
+                    model.pickNone(); model.expected = " झरनाः "; model.sentence = model.report.sentence; model.addsSentence = true
+                    model.comment = String(repeating: "क", count: 1200); answer = 429
+                    await model.submit()
+                    self.checks["busy_report_says_so"] = model.stage == .busy
+                    self.checks["added_details_are_sent"] = sent()["expected"] == "झरनाः" && sent()["sentence"] == "हामी झर्न हेर्न जाने" && sent()["comment"]?.unicodeScalars.count == 1000
+                    model.kind = .other; model.comment = "Crash"; answer = 200
+                    await model.submit()
+                    self.checks["other_problem_leaves_the_word_out"] = sent() == ["kind": "other", "platform": "ios", "version": "1.2", "mode": "mixed", "comment": "Crash"]
+                    self.checks["report_thanks"] = model.stage == .sent
+                    let empty = WordReportModel(WordReport()) { requests.append($0); return 200 }
+                    let before = requests.count
+                    await empty.submit()
+                    self.checks["empty_report_not_sent"] = !empty.canSend && requests.count == before
+                    form.dismiss(animated: false) { self.checkSoftwareKeyboard() }
                 }
             }
         }
