@@ -1,7 +1,7 @@
 # Real sentences written for NepType (evaluation/realtext), every word. Engine dictionary 77fb2c90cd99. Columns: typed, mixed, all-nepali (1 first, 2-5 or t lower in the top five, 0 missing, - not tested).
 mixed-1:12#0	1	1
 mixed-1:12#1	1	1
-mixed-1:12#2	t	1
+mixed-1:12#2	1	1
 mixed-1:12#3	1	1
 mixed-1:12#4	1	1
 mixed-1:13#0	1	1
@@ -33,7 +33,7 @@ mixed-1:18#1	1	1
 mixed-1:18#2	1	1
 mixed-1:18#3	1	1
 mixed-1:19#0	1	1
-mixed-1:19#1	t	1
+mixed-1:19#1	1	1
 mixed-1:19#2	1	1
 mixed-1:19#3	1	1
 mixed-1:20#0	1	1
@@ -46,10 +46,10 @@ mixed-1:21#3	1	1
 mixed-1:21#4	1	1
 mixed-1:22#0	1	1
 mixed-1:22#1	1	1
-mixed-1:22#2	t	1
+mixed-1:22#2	1	1
 mixed-1:22#3	1	1
 mixed-1:23#0	1	1
-mixed-1:23#1	t	1
+mixed-1:23#1	1	1
 mixed-1:23#2	1	1
 mixed-1:23#3	1	1
 mixed-1:24#0	1	1
@@ -81,7 +81,7 @@ mixed-1:30#1	1	1
 mixed-1:30#2	1	1
 mixed-1:30#3	t	t
 mixed-1:31#0	1	1
-mixed-1:31#1	t	1
+mixed-1:31#1	1	1
 mixed-1:31#2	1	1
 mixed-1:31#3	1	1
 mixed-1:32#0	1	1
@@ -98,7 +98,7 @@ mixed-1:35#0	1	1
 mixed-1:35#1	1	1
 mixed-1:35#2	1	1
 mixed-1:35#3	1	1
-mixed-1:36#0	t	1
+mixed-1:36#0	1	1
 mixed-1:36#1	1	1
 mixed-1:36#2	1	1
 mixed-1:36#3	1	t
@@ -124,13 +124,13 @@ mixed-1:41#1	1	1
 mixed-1:41#2	1	1
 mixed-1:41#3	1	1
 mixed-1:41#4	1	1
-mixed-2:10#0	t	1
+mixed-2:10#0	1	1
 mixed-2:10#1	1	1
 mixed-2:10#2	1	1
 mixed-2:10#3	1	1
 mixed-2:10#4	1	1
 mixed-2:11#0	1	1
-mixed-2:11#1	t	1
+mixed-2:11#1	1	1
 mixed-2:11#2	1	1
 mixed-2:11#3	1	1
 mixed-2:12#0	1	1
@@ -171,7 +171,7 @@ mixed-2:19#4	1	1
 mixed-2:20#0	1	1
 mixed-2:20#1	1	1
 mixed-2:20#2	1	1
-mixed-2:20#3	t	1
+mixed-2:20#3	1	1
 mixed-2:20#4	1	1
 mixed-2:6#0	1	1
 mixed-2:6#1	1	1
@@ -195,13 +195,13 @@ mixed-2:9#4	1	1
 mixed-2:9#5	1	1
 mixed-2:9#6	1	1
 mixed-2:9#7	1	1
-mixed-3:10#0	t	1
+mixed-3:10#0	1	1
 mixed-3:10#1	1	1
 mixed-3:10#2	1	1
 mixed-3:10#3	1	1
 mixed-3:11#0	1	1
 mixed-3:11#1	1	1
-mixed-3:11#2	t	1
+mixed-3:11#2	1	1
 mixed-3:11#3	1	1
 mixed-3:11#4	1	1
 mixed-3:12#0	1	1
@@ -214,8 +214,8 @@ mixed-3:13#1	1	1
 mixed-3:13#2	1	1
 mixed-3:13#3	1	1
 mixed-3:13#4	1	1
-mixed-3:14#0	t	1
-mixed-3:14#1	t	1
+mixed-3:14#0	1	1
+mixed-3:14#1	1	1
 mixed-3:14#2	1	1
 mixed-3:14#3	1	1
 mixed-3:14#4	1	1
@@ -228,7 +228,7 @@ mixed-3:16#1	1	1
 mixed-3:16#2	1	1
 mixed-3:16#3	1	1
 mixed-3:17#0	1	1
-mixed-3:17#1	t	1
+mixed-3:17#1	1	1
 mixed-3:17#2	1	1
 mixed-3:17#3	1	1
 mixed-3:17#4	1	1
@@ -242,7 +242,7 @@ mixed-3:19#2	1	1
 mixed-3:19#3	1	1
 mixed-3:20#0	1	1
 mixed-3:20#1	1	1
-mixed-3:20#2	t	t
+mixed-3:20#2	1	t
 mixed-3:20#3	1	1
 mixed-3:20#4	1	1
 mixed-3:21#0	1	1
@@ -253,7 +253,7 @@ mixed-3:21#4	1	1
 mixed-3:22#0	1	1
 mixed-3:22#1	1	1
 mixed-3:22#2	1	1
-mixed-3:22#3	0	0
+mixed-3:22#3	1	1
 mixed-3:8#0	1	1
 mixed-3:8#1	1	1
 mixed-3:8#2	1	1
@@ -337,7 +337,7 @@ mixed-4:24#2	1	1
 mixed-4:24#3	1	1
 mixed-4:25#0	t	t
 mixed-4:25#1	1	1
-mixed-4:25#2	t	1
+mixed-4:25#2	1	1
 mixed-4:25#3	1	1
 mixed-4:26#0	1	t
 mixed-4:26#1	1	1
@@ -452,7 +452,7 @@ sentences-2-context:30#0	1	1
 sentences-2-context:30#1	1	1
 sentences-2-context:30#2	1	1
 sentences-2-context:30#3	1	1
-sentences-2-context:30#4	0	0
+sentences-2-context:30#4	1	1
 sentences-2-context:31#0	1	1
 sentences-2-context:31#1	1	1
 sentences-2-context:31#2	1	1
@@ -581,7 +581,7 @@ sentences-3-general:13#0	1	1
 sentences-3-general:13#1	1	1
 sentences-3-general:13#2	1	1
 sentences-3-general:14#0	1	1
-sentences-3-general:14#1	t	t
+sentences-3-general:14#1	1	1
 sentences-3-general:14#2	1	1
 sentences-3-general:15#0	1	1
 sentences-3-general:15#1	1	1
@@ -624,7 +624,7 @@ sentences-3-general:25#0	1	1
 sentences-3-general:25#1	1	1
 sentences-3-general:25#2	1	1
 sentences-3-general:25#3	1	1
-sentences-3-general:25#4	0	0
+sentences-3-general:25#4	t	t
 sentences-3-general:26#0	1	1
 sentences-3-general:26#1	1	1
 sentences-3-general:26#2	1	1
@@ -799,7 +799,7 @@ sentences-4-patterns:11#1	t	t
 sentences-4-patterns:11#2	1	1
 sentences-4-patterns:12#0	1	1
 sentences-4-patterns:12#1	1	1
-sentences-4-patterns:12#2	t	t
+sentences-4-patterns:12#2	1	1
 sentences-4-patterns:13#0	1	1
 sentences-4-patterns:13#1	1	1
 sentences-4-patterns:13#2	1	1
@@ -826,7 +826,7 @@ sentences-4-patterns:18#2	t	t
 sentences-4-patterns:18#3	1	1
 sentences-4-patterns:19#0	1	1
 sentences-4-patterns:19#1	1	1
-sentences-4-patterns:19#2	t	t
+sentences-4-patterns:19#2	1	1
 sentences-4-patterns:19#3	1	1
 sentences-4-patterns:20#0	1	1
 sentences-4-patterns:20#1	1	1
@@ -857,7 +857,7 @@ sentences-4-patterns:24#5	1	1
 sentences-4-patterns:25#0	1	1
 sentences-4-patterns:25#1	1	1
 sentences-4-patterns:25#2	t	1
-sentences-4-patterns:25#3	0	0
+sentences-4-patterns:25#3	t	t
 sentences-4-patterns:26#0	1	1
 sentences-4-patterns:26#1	1	1
 sentences-4-patterns:26#2	1	1
@@ -866,7 +866,7 @@ sentences-4-patterns:26#4	1	1
 sentences-4-patterns:27#0	1	1
 sentences-4-patterns:27#1	1	1
 sentences-4-patterns:27#2	1	1
-sentences-4-patterns:27#3	0	0
+sentences-4-patterns:27#3	t	t
 sentences-4-patterns:28#0	1	1
 sentences-4-patterns:28#1	1	1
 sentences-4-patterns:28#2	1	1
@@ -1077,7 +1077,7 @@ sentences-5-final:31#1	1	1
 sentences-5-final:31#2	1	1
 sentences-5-final:31#3	1	1
 sentences-5-final:31#4	1	1
-sentences-5-final:31#5	0	0
+sentences-5-final:31#5	t	t
 sentences-5-final:32#0	1	1
 sentences-5-final:32#1	1	1
 sentences-5-final:32#2	1	1
@@ -1218,11 +1218,11 @@ sentences-6-joined:13#3	1	1
 sentences-6-joined:14#0	1	1
 sentences-6-joined:14#1	1	1
 sentences-6-joined:15#0	1	1
-sentences-6-joined:15#1	t	1
+sentences-6-joined:15#1	1	1
 sentences-6-joined:15#2	1	1
 sentences-6-joined:16#0	1	1
 sentences-6-joined:16#1	1	1
-sentences-6-joined:16#2	0	0
+sentences-6-joined:16#2	1	1
 sentences-6-joined:17#0	1	1
 sentences-6-joined:17#1	1	1
 sentences-6-joined:17#2	1	1
@@ -1258,7 +1258,7 @@ sentences-6-joined:25#2	1	1
 sentences-6-joined:26#0	1	1
 sentences-6-joined:26#1	1	1
 sentences-6-joined:26#2	1	1
-sentences-6-joined:26#3	0	0
+sentences-6-joined:26#3	t	t
 sentences-6-joined:27#0	1	1
 sentences-6-joined:27#1	1	1
 sentences-6-joined:27#2	1	1
@@ -1555,7 +1555,7 @@ sentences-7-retroflex:51#2	1	1
 sentences-7-retroflex:51#3	1	1
 sentences-7-retroflex:51#4	1	1
 sentences-7-retroflex:51#5	1	1
-sentences-7-retroflex:52#0	t	1
+sentences-7-retroflex:52#0	1	1
 sentences-7-retroflex:52#1	1	1
 sentences-7-retroflex:53#0	1	1
 sentences-7-retroflex:53#1	1	1
@@ -2083,7 +2083,7 @@ sentences:13#1	1	1
 sentences:13#2	1	1
 sentences:13#3	1	1
 sentences:14#0	1	1
-sentences:14#1	0	0
+sentences:14#1	1	1
 sentences:15#0	1	1
 sentences:15#1	1	1
 sentences:15#2	1	1
@@ -2121,7 +2121,7 @@ sentences:25#0	1	1
 sentences:25#1	1	1
 sentences:25#2	1	1
 sentences:26#0	1	1
-sentences:26#1	0	0
+sentences:26#1	1	1
 sentences:26#2	1	1
 sentences:26#3	1	1
 sentences:27#0	1	1

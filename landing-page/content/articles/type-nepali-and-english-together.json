@@ -142,10 +142,18 @@
     {
       "request": {
         "op": "render",
-        "source": "bus",
+        "source": "band",
         "mode": 0
       },
-      "expectedText": "bus"
+      "expectedText": "band"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "bato band chha.",
+        "mode": 0
+      },
+      "expectedText": "बाटो बन्द छ।"
     },
     {
       "request": {
@@ -153,7 +161,7 @@
         "source": "ma bus maa chhu.",
         "mode": 0
       },
-      "expectedText": "म बुश मा छु।"
+      "expectedText": "म bus मा छु।"
     },
     {
       "request": {
@@ -161,7 +169,7 @@
         "source": "train maa",
         "mode": 0
       },
-      "expectedText": "ट्राइन मा"
+      "expectedText": "train मा"
     },
     {
       "request": {
@@ -169,7 +177,7 @@
         "source": "hospital maa",
         "mode": 0
       },
-      "expectedText": "होस्पिटल मा"
+      "expectedText": "hospital मा"
     },
     {
       "request": {
@@ -190,12 +198,11 @@
     {
       "request": {
         "op": "candidates",
-        "source": "bus"
+        "source": "band"
       },
       "includes": [
-        "बुश",
-        "बुस",
-        "bus"
+        "बन्द",
+        "band"
       ]
     },
     {
@@ -290,7 +297,7 @@
   "en": {
     "title": "Type Nepali and English together | NepType",
     "heading": "How to type Nepali and English in the same sentence",
-    "description": "Keep English words in Nepali sentences with NepType: tested examples, maa for मा after an English word, and what happens to words like bus and to names.",
+    "description": "Keep English words in Nepali sentences with NepType: tested examples, maa for मा after an English word, and what happens to words like band and to names.",
     "sections": [
       [
         "Start with Nepali + EN mode",
@@ -368,24 +375,28 @@
       ],
       [
         "Some English words change script inside a sentence",
-        "Nepali + EN can still write some English words in Nepali letters, depending on the words around them. On its own, bus stayed bus, but ma bus maa chhu. came out as म बुश मा छु।. train maa gave ट्राइन मा, and hospital maa gave होस्पिटल मा. To keep the English word, select it and pick its Roman spelling from the suggestions. For bus they were बुश, बुस and bus; picking bus gives म bus मा छु।. Read the output for words like these before you copy.",
+        "Nepali + EN keeps everyday English words in English letters next to Nepali words too: ma bus maa chhu. gives म bus मा छु।. A few spellings are words in both languages, and there the words around them decide. On its own, band stayed band, but bato band chha. came out as बाटो बन्द छ।. If you meant the English word, select it and pick its Roman spelling from the suggestions. For band they include बन्द and band. Read the output for words like these before you copy.",
         {
           "examples": [
             [
-              "bus",
-              "bus"
+              "band",
+              "band"
+            ],
+            [
+              "bato band chha.",
+              "बाटो बन्द छ।"
             ],
             [
               "ma bus maa chhu.",
-              "म बुश मा छु।"
+              "म bus मा छु।"
             ],
             [
               "train maa",
-              "ट्राइन मा"
+              "train मा"
             ],
             [
               "hospital maa",
-              "होस्पिटल मा"
+              "hospital मा"
             ]
           ]
         }
@@ -493,7 +504,7 @@
   "ne": {
     "title": "नेपाली र अंग्रेजी एउटै वाक्यमा लेख्ने तरिका | NepType",
     "heading": "नेपाली र अंग्रेजी मिसाएर कसरी लेख्ने?",
-    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्: जाँचेका उदाहरण, अंग्रेजी शब्दपछि मा का लागि maa, र bus जस्ता शब्द तथा नाममा के हुन्छ।",
+    "description": "NepType मा नेपाली वाक्यभित्र अंग्रेजी शब्द उस्तै राख्नुहोस्: जाँचेका उदाहरण, अंग्रेजी शब्दपछि मा का लागि maa, र band जस्ता शब्द तथा नाममा के हुन्छ।",
     "sections": [
       [
         "Nepali + EN मोडबाट सुरु गर्नुहोस्",
@@ -571,24 +582,28 @@
       ],
       [
         "केही अंग्रेजी शब्द वाक्यभित्र नेपाली अक्षरमा बदलिन्छन्",
-        "Nepali + EN मा पनि केही अंग्रेजी शब्द वरपरका शब्दअनुसार नेपाली अक्षरमा बदलिन सक्छन्। bus एक्लै लेख्दा bus नै रह्यो, तर ma bus maa chhu. लेख्दा म बुश मा छु। आयो। train maa लेख्दा ट्राइन मा र hospital maa लेख्दा होस्पिटल मा आयो। अंग्रेजी शब्द नै राख्न त्यो शब्द छानेर सुझावबाट रोमन हिज्जे रोज्नुहोस्। bus का सुझाव बुश, बुस र bus थिए; bus रोज्दा म bus मा छु। हुन्छ। कपी गर्नुअघि यस्ता शब्द नतिजामा जाँच्नुहोस्।",
+        "Nepali + EN ले नेपाली शब्दको छेउमा पनि दैनिक अंग्रेजी शब्द अंग्रेजी अक्षरमै राख्छ: ma bus maa chhu. लेख्दा म bus मा छु। आउँछ। केही हिज्जे भने दुवै भाषाका शब्द हुन्, र त्यहाँ वरपरका शब्दले निर्णय गर्छन्। band एक्लै लेख्दा band नै रह्यो, तर bato band chha. लेख्दा बाटो बन्द छ। आयो। अंग्रेजी शब्द नै चाहिएको हो भने त्यो शब्द छानेर सुझावबाट रोमन हिज्जे रोज्नुहोस्। band का सुझावमा बन्द र band दुवै छन्। कपी गर्नुअघि यस्ता शब्द नतिजामा जाँच्नुहोस्।",
         {
           "examples": [
             [
-              "bus",
-              "bus"
+              "band",
+              "band"
+            ],
+            [
+              "bato band chha.",
+              "बाटो बन्द छ।"
             ],
             [
               "ma bus maa chhu.",
-              "म बुश मा छु।"
+              "म bus मा छु।"
             ],
             [
               "train maa",
-              "ट्राइन मा"
+              "train मा"
             ],
             [
               "hospital maa",
-              "होस्पिटल मा"
+              "hospital मा"
             ]
           ]
         }
@@ -704,7 +719,7 @@
     "names",
     "celebrations"
   ],
-  "modified": "2026-12-07",
+  "modified": "2026-12-13",
   "editorialReview": {
     "skill": "neptype-seo-articles",
     "prosePass": "humanizer",

@@ -1,0 +1,56 @@
+# Common English words that are also everyday Nepali words in Roman letters (din दिन, man मन, her हेर,
+# path पाठ). In Nepali + EN mode the words around them decide; every other common English word stays in
+# Roman letters. Reviewed by hand for NepType (project-authored, MIT like the rest of the repository)
+# from the common English words the engine wrote in Nepali. One lower-case word per line, sorted.
+alga
+band
+bani
+base
+baser
+brat
+char
+chin
+chute
+dew
+din
+dine
+gala
+haler
+halo
+hare
+harsh
+her
+hinder
+hunch
+jay
+kin
+lager
+mama
+man
+mast
+nag
+nun
+pal
+pale
+paler
+pant
+pap
+papa
+parch
+pare
+pat
+path
+paunch
+pet
+purer
+pus
+ram
+rang
+roe
+saga
+sake
+sang
+tan
+tin
+vane
+wed

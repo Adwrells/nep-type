@@ -72,7 +72,7 @@
         "source": "mero ticket confirm bhayo.",
         "mode": 0
       },
-      "expectedText": "मेरो ticket कन्फर्म भयो।"
+      "expectedText": "मेरो ticket confirm भयो।"
     },
     {
       "context": "education",
