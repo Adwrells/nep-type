@@ -96,6 +96,29 @@ fn names_and_places_are_still_nepali() {
 }
 
 #[test]
+fn names_keep_their_final_aa() {
+    for (typed, name) in [
+        ("gita", "गीता"),
+        ("mina", "मिना"),
+        ("kamala", "कमला"),
+        ("bimala", "विमला"),
+        ("nirmala", "निर्मला"),
+        ("sabita", "सबिता"),
+        ("asmita", "अस्मिता"),
+        ("dipa", "दीपा"),
+        ("rupa", "रूपा"),
+        ("nita", "नीता"),
+    ] {
+        for mode in [0, 2] {
+            assert_eq!(render(typed, mode), name);
+            assert!(render(&format!("{typed} ghar ma chha"), mode).starts_with(name));
+        }
+    }
+    // The song stays one choice away from the name.
+    assert!(core::candidates("gita").contains(&"गीत".to_string()));
+}
+
+#[test]
 fn all_nepali_mode_still_writes_english_words_in_nepali() {
     assert_eq!(render("download", 2), "डाउनलोड");
     assert_eq!(render("netflix", 2), "नेटफ्लिक्स");
