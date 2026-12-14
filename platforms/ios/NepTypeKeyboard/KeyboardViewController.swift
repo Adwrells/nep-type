@@ -52,7 +52,7 @@ final class KeyboardViewController: UIInputViewController {
     var testOwnEditGrace: TimeInterval?
     var testFullAccess: Bool?
     var testKeyTapSettings: KeyTapSettings?
-    func testReset() { forgetComposition(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
+    func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
 
     // MARK: Typing state
     private var session: InputSession = {
@@ -83,6 +83,16 @@ final class KeyboardViewController: UIInputViewController {
     /// A finished word right after the one being typed, and the two read as one word.
     private var joinedWord: (after: String, value: String)?
     private var pendingCursor = 0
+    private var pendingLines = 0
+    private var lineColumn: CGFloat?
+    private var lineMove: LineMove?
+    private var lineMoveText: (String, String)?
+    private var lineMoveWaits = 0
+    private var hostGivesText = false
+    private var caretJump: CaretJump?
+    private var countsLetters: (document: UUID?, value: Bool?) = (nil, nil)
+    private var cursorRest = 0
+    private var cursorEnding = false
     private var cursorStepper: Timer?
     /// Roman typed for words committed this session. Memory only, never stored.
     private var typedRoman: [String: String] = [:]
@@ -359,7 +369,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func buildGrid() {
         grid.popupContainer = view
-        grid.onPress = { [weak self] in self?.keyTaps.tap() }
+        grid.onPress = { [weak self] in
+            guard let self else { return }
+            self.keyTaps.tap()
+            if self.cursorEnding { self.stopCursor() } // a new key acts where the caret is now
+        }
         grid.onDeleteDown = { [weak self] in self?.startDeleting() }
         grid.onDeleteUp = { [weak self] in self?.stopDeleting() }
         grid.onCursorStart = { [weak self] in
@@ -368,8 +382,8 @@ final class KeyboardViewController: UIInputViewController {
             self.commitAccepted(keepContext: false)
             self.updateKeyboard()
         }
-        grid.onCursorMove = { [weak self] in self?.queueCursor($0) }
-        grid.onCursorEnd = { [weak self] in self?.stopCursor() }
+        grid.onCursorMove = { [weak self] in self?.queueCursor(letters: $0, lines: $1) }
+        grid.onCursorEnd = { [weak self] in self?.endCursor() }
         grid.letterContext = { [weak self] in self?.letterContext }
         pages = [
             .letters: buildRows(.letters, ["qwertyuiop", "asdfghjkl", "zxcvbnm"]),
@@ -1237,33 +1251,114 @@ final class KeyboardViewController: UIInputViewController {
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 
-    /// One character per frame: right after a move the proxy reports a guess, and
+    /// One move per frame: right after a move the proxy reports a guess, and
     /// a second step taken from it would land inside a Nepali letter.
-    private func queueCursor(_ direction: Int) {
-        pendingCursor += direction
+    private func queueCursor(letters: Int, lines: Int) {
+        pendingCursor += letters
+        pendingLines += lines
         guard cursorStepper == nil else { return }
         stepCursor()
+        runCursorSteps()
+    }
+    private func runCursorSteps() {
+        guard cursorStepper == nil else { return }
         cursorStepper = Timer.scheduledTimer(withTimeInterval: 1.0 / 50, repeats: true) { [weak self] _ in self?.stepCursor() }
     }
     private func stepCursor() {
-        guard pendingCursor != 0 else { cursorStepper?.invalidate(); cursorStepper = nil; return }
-        let direction = pendingCursor > 0 ? 1 : -1
-        pendingCursor -= direction
-        moveCursor(direction)
+        if cursorRest > 0 { cursorRest -= 1; return }
+        if caretJump != nil {
+            continueJump()
+            cursorRest = caretJump == nil ? 1 : 2
+            return
+        }
+        if lineMove == nil, pendingLines != 0 {
+            let direction = pendingLines.signum()
+            pendingLines -= direction
+            lineMove = LineMove(direction, column: lineColumn, width: grid.bounds.width * 0.8)
+        }
+        if lineMove != nil {
+            continueLineMove()
+            cursorRest = caretJump == nil ? 1 : 2
+            return
+        }
+        guard pendingCursor != 0 else {
+            cursorStepper?.invalidate()
+            cursorStepper = nil
+            if cursorEnding { stopCursor() }
+            return
+        }
+        let letters = pendingCursor
+        pendingCursor = 0
+        moveCursor(letters)
+        cursorRest = caretJump == nil ? 1 : 2
+    }
+    /// A quick slide ends before its last frame; the caret still goes as far as the finger did.
+    private func endCursor() {
+        if cursorStepper == nil { stopCursor() } else { cursorEnding = true }
     }
     private func stopCursor() {
         pendingCursor = 0
+        pendingLines = 0
+        cursorRest = 0
+        cursorEnding = false
+        lineColumn = nil
+        lineMove = nil
+        lineMoveText = nil
+        hostGivesText = false
+        caretJump = nil
         cursorStepper?.invalidate()
         cursorStepper = nil
         afterSettling { [weak self] in self?.updateKeyboard() }
     }
 
-    /// Moves by the adjacent grapheme's UTF-16 length. Without context it does
-    /// nothing instead of guessing a boundary.
-    private func moveCursor(_ direction: Int) {
+    /// Moves across the next letters. Without context it does nothing instead of guessing a boundary.
+    private func moveCursor(_ letters: Int) {
         guard !session.isComposing, !replacingWord else { return }
-        guard let adjacent = direction < 0 ? editor.contextBefore?.last : editor.contextAfter?.first else { return }
-        edit { editor.adjustTextPosition(byCharacterOffset: String(adjacent).utf16.count * direction) }
+        guard caretJump == nil else { pendingCursor += letters; return }
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        if !before.isEmpty || !after.isEmpty { hostGivesText = true }
+        let passed = letters < 0 ? before.suffix(-letters) : after.prefix(letters)
+        if !passed.isEmpty {
+            pendingCursor += letters - passed.count * letters.signum()
+            jump(across: String(passed), letters.signum())
+        } else if letters > 0, hostGivesText {
+            // iOS gives no text after the caret at the end of a line, so only a line break can follow.
+            pendingCursor += letters - 1
+            jump(across: "\n", 1)
+        } else {
+            return
+        }
+        lineColumn = nil
+    }
+
+    private func continueLineMove() {
+        guard !session.isComposing, !replacingWord, !editor.hasSelection, var move = lineMove else { lineMove = nil; return }
+        let before = editor.contextBefore ?? "", after = editor.contextAfter ?? ""
+        // Give a slow app a little time to report the last hop.
+        if let last = lineMoveText, last == (before, after), lineMoveWaits < 3 { lineMoveWaits += 1; return }
+        lineMoveWaits = 0
+        if !before.isEmpty || !after.isEmpty { hostGivesText = true }
+        let hop = move.next(before: before, after: after, readable: hostGivesText)
+        lineMoveText = move.finished || hop.text.isEmpty ? nil : (before, after)
+        lineColumn = move.column
+        lineMove = move.finished ? nil : move
+        if !hop.text.isEmpty { jump(across: hop.text, hop.direction) }
+    }
+
+    private func jump(across text: String, _ direction: Int) {
+        let document = editor.documentIdentifier
+        if document == nil || document != countsLetters.document { countsLetters = (document, nil) }
+        caretJump = CaretJump(across: text, direction: direction)
+        continueJump()
+        if caretJump != nil { runCursorSteps() }
+    }
+
+    private func continueJump() {
+        guard !session.isComposing, !replacingWord, editor.documentIdentifier == countsLetters.document, var jump = caretJump else { caretJump = nil; return }
+        let offset = jump.next(before: editor.contextBefore ?? "", after: editor.contextAfter ?? "", countsLetters: &countsLetters.value)
+        caretJump = jump.finished ? nil : jump
+        guard offset != 0 else { return }
+        edit { editor.adjustTextPosition(byCharacterOffset: offset) }
         session.reset()
         automaticSpace = false
     }
@@ -1345,12 +1440,12 @@ private final class KeyGridView: UIView {
     var onDeleteDown: () -> Void = {}
     var onDeleteUp: () -> Void = {}
     var onCursorStart: () -> Void = {}
-    var onCursorMove: (Int) -> Void = { _ in }
+    var onCursorMove: (_ letters: Int, _ lines: Int) -> Void = { _, _ in }
     var onCursorEnd: () -> Void = {}
     var cursorHoldDelay: TimeInterval = 0.4
     private var cursorTimer: Timer?
     private var cursorTouch: UITouch?
-    private var cursorX: CGFloat = 0
+    private var cursorDrag = CursorDrag(at: .zero)
     weak var popupContainer: UIView?
     var rowSpacing: CGFloat = 11 { didSet { setNeedsLayout() } }
     var topInset: CGFloat = 8 { didSet { setNeedsLayout() } }
@@ -1507,15 +1602,14 @@ private final class KeyGridView: UIView {
         cursorTimer = Timer.scheduledTimer(withTimeInterval: cursorHoldDelay, repeats: false) { [weak self, weak touch] _ in
             guard let self, let touch, self.active[touch] != nil, self.cursorTouch == nil else { return }
             self.cursorTouch = touch
-            self.cursorX = touch.location(in: self).x
+            self.cursorDrag = CursorDrag(at: touch.location(in: self))
             for key in self.rows.joined() { key.titleLabel?.alpha = 0.15; key.imageView?.alpha = 0.15 }
             self.onCursorStart()
         }
     }
     private func moveCursor(to point: CGPoint) {
-        let step: CGFloat = 9
-        while point.x - cursorX >= step { cursorX += step; onCursorMove(1) }
-        while cursorX - point.x >= step { cursorX -= step; onCursorMove(-1) }
+        let steps = cursorDrag.move(to: point)
+        if steps != (0, 0) { onCursorMove(steps.letters, steps.lines) }
     }
     private func endCursorHold(_ touch: UITouch) {
         cursorTimer?.invalidate()
