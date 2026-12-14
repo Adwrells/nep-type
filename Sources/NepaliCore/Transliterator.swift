@@ -18,6 +18,8 @@ public struct Transliterator: Sendable {
     public func tokens(in source: String) -> [WordToken] { (call("tokens",source) as! [[String:Any]]).map(RustEngine.token) }
     public func activeToken(in source: String, caret: Int) -> WordToken? { tokens(in:source).first { !$0.isLiteral && caret >= $0.range.location && caret <= NSMaxRange($0.range) } }
     public func candidates(for input: String) -> [String] { call("candidates",input) as! [String] }
+    /// Up to two whole Nepali words that start with the letters in `input`, best first.
+    public func completions(for input: String, language: TypingLanguage) -> [String] { call("completions",input,["mode":RustEngine.mode(language)]) as! [String] }
     public func experimentalCandidates(for input: String) -> [String] { call("experimental",input) as! [String] }
     public func dictionaryCandidates(for input: String) -> [String] { call("dictionaryCandidates",input) as! [String] }
     public func typoCandidates(for input: String) -> [String] { call("typoCandidates",input) as! [String] }

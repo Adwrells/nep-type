@@ -98,6 +98,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                     }
                     "cycle" => session.cycle(action["delta"].as_i64().unwrap_or(1)),
                     "select" => accepted = Some(session.select(text(&action, "text"))),
+                    "complete" => accepted = Some(session.complete(text(&action, "text"))),
                     "commit" => {
                         result = session.commit(
                             action["keepContext"].as_bool().unwrap_or(false),
