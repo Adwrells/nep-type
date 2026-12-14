@@ -26,6 +26,8 @@
         <activity
             android:name=".app.HelpActivity"
             android:exported="false" />
+        <!-- Counts a finished share. The system calls it; other apps cannot. -->
+        <receiver android:name=".app.ShareReceiver" android:exported="false" />
         <service
             android:name=".ime.NepTypeInputMethodService"
             android:label="@string/ime_name"
