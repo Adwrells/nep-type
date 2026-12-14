@@ -371,6 +371,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
         stopKey.label = if (nepaliStop) "।" else "."
         stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
+        val devanagari = prefs.getBoolean(DEVANAGARI_DIGITS, false) &&
+            !literal && session.language != TypingLanguage.ENGLISH
+        for (key in pages.getValue(Page.SYMBOLS).first() + numberRow) {
+            val digit = digitForKey(key.id, devanagari)
+            key.label = digit
+            key.description = digit
+        }
         updatePage(view)
         updateCase()
         view.spaceIndicator = when {
@@ -432,9 +439,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, object : SettingsPanel.Listener {
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, prefs.getBoolean(DEVANAGARI_DIGITS, false), object : SettingsPanel.Listener {
             override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
+            override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
             override fun onOpenApp() = openApp()
             override fun onClose() = hideSettings()
@@ -1199,6 +1207,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
+        private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
