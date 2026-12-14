@@ -910,9 +910,9 @@ final class SwitchDemoView: UIView {
         label.sizeToFit()
         return label
     }
-    private static func symbol(_ name: String, _ size: CGFloat) -> UIImageView {
+    private static func symbol(_ name: String, _ size: CGFloat, _ color: UIColor = .white) -> UIImageView {
         let image = UIImageView(image: UIImage(systemName: name))
-        image.tintColor = .white
+        image.tintColor = color
         image.preferredSymbolConfiguration = .init(pointSize: size)
         image.sizeToFit()
         return image
@@ -976,16 +976,17 @@ final class SwitchDemoView: UIView {
         let panel = UIView(frame: CGRect(x: 0, y: 16, width: 402, height: 271))
         panel.backgroundColor = UIColor(white: 22/255, alpha: 1)
         nepType.addSubview(panel)
-        for item in [idleStrip, wordStrip] { item.frame = CGRect(x: 0, y: 0, width: 350, height: 46); panel.addSubview(item) }
-        Self.place(Self.text("Nepali + EN", 16, UIColor(white: 160/255, alpha: 1)), at: 179, 22, in: idleStrip)
-        for x in [121, 236] { Self.divider(CGFloat(x), 22, in: idleStrip) }
-        Self.place(Self.text("“namaste”", 16), at: 63, 22, in: wordStrip)
-        choice.frame = CGRect(x: 122, y: 2, width: 116, height: 40)
+        for item in [idleStrip, wordStrip] { item.frame = CGRect(x: 0, y: 0, width: 402, height: 46); panel.addSubview(item) }
+        let quiet = UIColor(white: 160/255, alpha: 1)
+        Self.place(Self.text("Nepali + EN", 16, quiet), at: 190, 22, in: idleStrip)
+        Self.place(Self.symbol("arrow.left.arrow.right", 12, quiet), at: 246, 22, in: idleStrip)
+        Self.place(Self.symbol("gearshape", 18, quiet), at: 373, 22, in: idleStrip)
+        for x in [136, 266] { Self.divider(CGFloat(x), 22, in: wordStrip) }
+        Self.place(Self.text("“namaste”", 16), at: 71, 22, in: wordStrip)
+        choice.frame = CGRect(x: 143, y: 2, width: 116, height: 40)
         choice.layer.cornerRadius = 7
         Self.place(Self.text("नमस्ते", 17), at: 58, 20, in: choice)
         wordStrip.addSubview(choice)
-        Self.divider(351, 22, in: panel)
-        Self.place(Self.text("अA", 17), at: 375, 22, in: panel)
         typingKeys = Self.letterRows(top: 52, height: 45, pitch: 56, size: 23, color: Self.nepTypeKey, in: panel)
         Self.key(Self.text("123", 18), CGRect(x: 6.5, y: 220, width: 45, height: 45), Self.nepTypeKey, in: panel)
         Self.key(Self.symbol("face.smiling", 20), CGRect(x: 58, y: 220, width: 45.5, height: 45), Self.nepTypeKey, in: panel)

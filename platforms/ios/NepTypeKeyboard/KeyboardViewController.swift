@@ -52,6 +52,8 @@ final class KeyboardViewController: UIInputViewController {
     var testOwnEditGrace: TimeInterval?
     var testFullAccess: Bool?
     var testKeyTapSettings: KeyTapSettings?
+    func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
+    func testMoveCursor(_ direction: Int) { moveCursor(direction) }
     func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
 
     // MARK: Typing state
@@ -105,8 +107,7 @@ final class KeyboardViewController: UIInputViewController {
         UserDefaults.standard.dictionary(forKey: Self.pendingSpellingsKey) as? [String: String] ?? [:]
     static let spellingsKey = "neptype.keyboard.spellings.v2"
     static let pendingSpellingsKey = "neptype.keyboard.spellings.pending"
-    /// Nepali + EN or All Nepali, kept until the person picks the other one. The language key
-    /// always comes back from English to this mode.
+    /// Nepali + EN or All Nepali, kept until the person picks the other one.
     static let nepaliModeKey = "neptype.keyboard.nepaliMode"
     static var savedNepaliMode: TypingLanguage {
         UserDefaults.standard.string(forKey: nepaliModeKey) == TypingLanguage.allNepali.rawValue ? .allNepali : .nepali
@@ -145,7 +146,9 @@ final class KeyboardViewController: UIInputViewController {
     private var predictionButtons: [PredictionButton] = []
     /// Shown in the suggestion bar when it has no words: the typing mode, tap to switch.
     private let modeButton = UIButton(type: .custom)
-    private let languageButton = NativeKeyButton(type: .custom)
+    /// Opens the keyboard's settings. Like the mode name, it gives its room to suggestions.
+    private let settingsButton = NativeKeyButton(type: .custom)
+    private var dividers: [UIView] = []
     private let moreButton = NativeKeyButton(type: .custom)
     private(set) var candidatePanel: CandidatePanel?
     private let spaceIndicator = UILabel()
@@ -157,12 +160,11 @@ final class KeyboardViewController: UIInputViewController {
     private var shownUppercase: Bool?
     private var numbersButton: NativeKeyButton!
     private weak var shiftButton: NativeKeyButton?
-    private var menuState = ""
-    private var menuGeneration = 0
     private var deleteTimer: Timer?
     let keyTaps = KeyTaps()
     private var emojiButton: NativeKeyButton!
     private(set) var emojiPanel: EmojiPanel?
+    private(set) var settingsPanel: SettingsPanel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -207,6 +209,7 @@ final class KeyboardViewController: UIInputViewController {
         hideAllSuggestions()
         stopDeleting()
         hideEmoji()
+        hideSettings()
         grid.cancelTouches()
         stopCursor()
         releaseComposition()
@@ -289,7 +292,7 @@ final class KeyboardViewController: UIInputViewController {
         bar.translatesAutoresizingMaskIntoConstraints = false
         predictions.axis = .horizontal
         predictions.distribution = .fillEqually
-        for _ in 0..<3 {
+        for index in 0..<3 {
             let button = PredictionButton(type: .custom)
             button.isHidden = true
             style(button, title: "", label: "")
@@ -303,7 +306,7 @@ final class KeyboardViewController: UIInputViewController {
             button.frame = cell.bounds
             button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cell.addSubview(button)
-            addDivider(to: cell)
+            if index < 2 { addDivider(to: cell) }
             predictions.addArrangedSubview(cell)
             predictionButtons.append(button)
         }
@@ -315,13 +318,20 @@ final class KeyboardViewController: UIInputViewController {
         modeButton.titleLabel?.font = .systemFont(ofSize: 16)
         modeButton.setTitleColor(KeyboardColors.secondaryText, for: .normal)
         modeButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
-        // Only names the mode: the अA key is the one control that changes it.
-        modeButton.isUserInteractionEnabled = false
-        modeButton.accessibilityTraits = .staticText
+        // The arrows after the name say that a tap changes it.
+        modeButton.semanticContentAttribute = .forceRightToLeft
+        modeButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        modeButton.tintColor = KeyboardColors.secondaryText
+        modeButton.setPreferredSymbolConfiguration(.init(pointSize: 12, weight: .medium), forImageIn: .normal)
+        modeButton.adjustsImageWhenHighlighted = false
+        modeButton.setTitleColor(KeyboardColors.text, for: .highlighted)
+        modeButton.setTitleColor(KeyboardColors.secondaryText, for: .disabled)
         modeButton.accessibilityLabel = "Typing mode"
+        modeButton.accessibilityHint = "Steps through Nepali + EN, All Nepali and English."
         modeButton.accessibilityIdentifier = "typing-mode"
+        modeButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        modeButton.addTarget(self, action: #selector(changeMode(_:)), for: .touchUpInside)
         modeButton.translatesAutoresizingMaskIntoConstraints = false
-        predictions.addSubview(modeButton)
         bar.addArrangedSubview(predictions)
 
         style(moreButton, title: "", label: "Show all suggestions")
@@ -332,19 +342,21 @@ final class KeyboardViewController: UIInputViewController {
         moreButton.accessibilityIdentifier = "all-suggestions-button"
         moreButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
         moreButton.addTarget(self, action: #selector(toggleAllSuggestions(_:)), for: .touchUpInside)
-        moreButton.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        moreButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         moreButton.isHidden = true
         bar.addArrangedSubview(moreButton)
 
-        style(languageButton, title: "अA", label: "Switch language")
-        languageButton.titleLabel?.font = .systemFont(ofSize: 17)
-        languageButton.restingFill = .clear
-        languageButton.layer.shadowOpacity = 0
-        languageButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
-        languageButton.addTarget(self, action: #selector(toggleLanguage(_:)), for: .touchUpInside)
-        languageButton.accessibilityHint = "Tap to step through Nepali + EN, All Nepali and English. Touch and hold for language, suggestions, and cursor options."
-        languageButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        bar.addArrangedSubview(languageButton)
+        style(settingsButton, title: "", label: "Keyboard settings")
+        settingsButton.restingFill = .clear
+        settingsButton.layer.shadowOpacity = 0
+        settingsButton.tintColor = KeyboardColors.secondaryText
+        settingsButton.setImage(UIImage(systemName: "gearshape"), for: .normal)
+        settingsButton.setPreferredSymbolConfiguration(.init(pointSize: 18), forImageIn: .normal)
+        settingsButton.addTarget(self, action: #selector(tapFeedback), for: .touchDown)
+        settingsButton.addTarget(self, action: #selector(showSettings(_:)), for: .touchUpInside)
+        settingsButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        bar.addArrangedSubview(settingsButton)
+        bar.addSubview(modeButton)
 
         view.addSubview(bar)
         barHeight = bar.heightAnchor.constraint(equalToConstant: 44)
@@ -353,9 +365,9 @@ final class KeyboardViewController: UIInputViewController {
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6.5),
             bar.topAnchor.constraint(equalTo: view.topAnchor),
             barHeight,
-            modeButton.centerXAnchor.constraint(equalTo: predictions.centerXAnchor),
-            modeButton.topAnchor.constraint(equalTo: predictions.topAnchor),
-            modeButton.bottomAnchor.constraint(equalTo: predictions.bottomAnchor)
+            modeButton.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
+            modeButton.topAnchor.constraint(equalTo: bar.topAnchor),
+            modeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
         ])
         grid.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(grid)
@@ -490,8 +502,10 @@ final class KeyboardViewController: UIInputViewController {
         let line = UIView()
         line.backgroundColor = KeyboardColors.divider
         line.isUserInteractionEnabled = false
+        line.accessibilityIdentifier = "suggestion-divider"
         line.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(line)
+        dividers.append(line)
         NSLayoutConstraint.activate([
             line.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
             line.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
@@ -505,7 +519,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateKeyboard() {
         guard viewsReady else { return }
         let literal = literalField
-        if literal { hideEmoji() }
+        if literal { hideEmoji(); hideSettings() }
         if emojiButton.isEnabled == literal { emojiButton.isEnabled = !literal }
         updateBar(literal: literal)
         updatePage()
@@ -528,21 +542,20 @@ final class KeyboardViewController: UIInputViewController {
             let value = values[index]
             button.show(value, selected: value == accepted, original: value == original)
         }
-        modeButton.isHidden = !values.isEmpty
+        let idle = values.isEmpty
+        if modeButton.isHidden == idle { modeButton.isHidden = !idle }
+        for line in dividers where line.isHidden != idle { line.isHidden = idle }
+        // Password, email, link and number fields always type plain letters.
+        if settingsButton.isHidden != (literal || !idle) { settingsButton.isHidden = literal || !idle }
         updateAllSuggestions(literal: literal)
         let mode = literal ? "English" : Self.modeName(session.language)
         if modeButton.currentTitle != mode {
             modeButton.setTitle(mode, for: .normal)
             modeButton.accessibilityValue = mode
         }
-        let state = literal ? "Literal field" : Self.modeName(session.language)
-        if languageButton.accessibilityValue != state { languageButton.accessibilityValue = state }
-        if languageButton.isEnabled == literal { languageButton.isEnabled = !literal }
-        let menu = literal ? "literal" : "\(state)-\(session.isComposing)-\(session.isComposing ? candidatePageCount() : 0)-\(candidatePage)"
-        if menuState != menu {
-            menuState = menu
-            menuGeneration &+= 1
-            languageButton.menu = optionsMenu(literal: literal)
+        if modeButton.isEnabled == literal || modeButton.currentImage == nil {
+            modeButton.isEnabled = !literal
+            modeButton.setImage(literal ? UIImage() : UIImage(systemName: "arrow.left.arrow.right"), for: .normal)
         }
     }
 
@@ -578,32 +591,49 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func optionsMenu(literal: Bool) -> UIMenu {
-        guard !literal else { return UIMenu(children: []) }
-        let generation = menuGeneration
-        func action(_ title: String, state: UIMenuElement.State = .off, subtitle: String? = nil, handler: @escaping (KeyboardViewController) -> Void) -> UIAction {
-            let item = UIAction(title: title, state: state) { [weak self] _ in
-                // A menu opened for an earlier word must not act on this one.
-                guard let self, self.menuGeneration == generation, !self.literalField else { return }
-                handler(self)
-            }
-            item.subtitle = subtitle
-            return item
+    // MARK: - Settings (the gear in the bar)
+
+    /// Opens over the keys, so the app and its text field stay as they are.
+    @objc private func showSettings(_ sender: UIButton) {
+        guard settingsPanel == nil, !literalField, !session.isComposing, !replacingWord else { return }
+        hideAllSuggestions()
+        grid.cancelTouches()
+        let panel = SettingsPanel(barHeight: barHeight.constant, language: session.language, haptics: haptics)
+        panel.onPress = { [weak self] in self?.keyTaps.tap() }
+        panel.onLanguage = { [weak self] in self?.setLanguage($0) }
+        panel.onHaptics = { [weak self] on in
+            guard let self else { return }
+            (self.testKeyTapSettings ?? KeyTapSettings()).isEnabled = on
+            self.refreshKeyTaps()
+            // The first tap felt after turning it on shows what the setting does.
+            self.keyTaps.tap()
         }
-        var actions: [UIMenuElement] = []
-        if !session.isComposing {
-            actions.append(action("Nepali + EN", state: session.language == .nepali ? .on : .off,
-                                  subtitle: "Nepali, English words stay English") { $0.setNepaliMode(.nepali) })
-            actions.append(action("All Nepali", state: session.language == .allNepali ? .on : .off,
-                                  subtitle: "Every word in Nepali") { $0.setNepaliMode(.allNepali) })
-            actions.append(action("Move cursor left") { $0.moveCursor(-1) })
-            actions.append(action("Move cursor right") { $0.moveCursor(1) })
-        } else if candidatePageCount() > 1 {
-            let position = "Page \(candidatePage + 1) of \(candidatePageCount())"
-            actions.append(action("Previous suggestions", subtitle: position) { $0.changeCandidatePage(by: -1) })
-            actions.append(action("More suggestions", subtitle: position) { $0.changeCandidatePage(by: 1) })
-        }
-        return UIMenu(title: "Keyboard options", children: actions)
+        panel.onClose = { [weak self] in self?.hideSettings() }
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        setKeysHidden(true)
+        settingsPanel = panel
+        UIAccessibility.post(notification: .screenChanged, argument: panel)
+    }
+    private func hideSettings() {
+        guard let panel = settingsPanel else { return }
+        panel.removeFromSuperview()
+        settingsPanel = nil
+        setKeysHidden(false)
+        updateKeyboard()
+        UIAccessibility.post(notification: .screenChanged, argument: settingsButton)
+    }
+    /// iOS plays haptics from a keyboard only with Full Access, and iPads have none.
+    private var haptics: SettingsPanel.Haptics {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return .unavailable }
+        guard testFullAccess ?? hasFullAccess else { return .needsFullAccess }
+        return (testKeyTapSettings ?? KeyTapSettings()).isEnabled ? .on : .off
     }
 
     // MARK: - Emoji
@@ -1206,12 +1236,12 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func startDeleting() {
-        deleteKey(languageButton)
+        deleteKey(settingsButton)
         deleteTimer?.invalidate()
         deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
             self?.deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
                 guard let self else { return }
-                self.deleteKey(self.languageButton)
+                self.deleteKey(self.settingsButton)
             }
         }
     }
@@ -1228,21 +1258,20 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func showMoreSymbols(_ sender: UIButton) { page = .moreSymbols; updateKeyboard() }
     @objc private func showBasicSymbols(_ sender: UIButton) { page = .symbols; updateKeyboard() }
 
-    /// The language key steps through Nepali + EN, All Nepali and English, then back.
-    @objc private func toggleLanguage(_ sender: UIButton) {
-        if holdsKey({ [weak self] in self?.toggleLanguage(sender) }) { return }
-        guard !literalField else { return }
-        commitAccepted(keepContext: false)
+    /// The mode name in the bar steps through Nepali + EN, All Nepali and English, then back.
+    @objc private func changeMode(_ sender: UIButton) {
+        if holdsKey({ [weak self] in self?.changeMode(sender) }) { return }
         switch session.language {
-        case .nepali: setNepaliMode(.allNepali)
-        case .allNepali: chooseLanguage(.english); updateKeyboard(); announce(Self.modeName(.english))
-        case .english: setNepaliMode(.nepali)
+        case .nepali: setLanguage(.allNepali)
+        case .allNepali: setLanguage(.english)
+        case .english: setLanguage(.nepali)
         }
     }
-    /// Picks Nepali + EN or All Nepali and keeps it across apps and keyboard reloads.
-    private func setNepaliMode(_ mode: TypingLanguage) {
-        guard mode != .english, !session.isComposing else { return }
-        UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey)
+    /// Picks a typing mode and keeps it across apps and keyboard reloads.
+    private func setLanguage(_ mode: TypingLanguage) {
+        guard !literalField else { return }
+        commitAccepted(keepContext: false)
+        if mode != .english { UserDefaults.standard.set(mode.rawValue, forKey: Self.nepaliModeKey) }
         chooseLanguage(mode)
         updateKeyboard()
         announce(Self.modeName(mode))
@@ -1372,6 +1401,8 @@ enum KeyboardColors {
     static let secondaryText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.65, alpha: 1) : UIColor(white: 0.38, alpha: 1) }
     static let divider = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.25, alpha: 1) : UIColor(white: 0.65, alpha: 1) }
     static let selectedPrediction = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 1) : UIColor(white: 0.94, alpha: 1) }
+    /// Behind the three typing modes in the settings panel.
+    static let settingsTrack = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 43/255, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
     static let popup = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white }
     static let pressed = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.48, alpha: 1) : UIColor(white: 0.9, alpha: 1) }
 }

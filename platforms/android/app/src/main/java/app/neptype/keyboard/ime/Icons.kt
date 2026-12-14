@@ -12,7 +12,7 @@ import kotlin.math.sin
  * so they stay sharp at every density.
  */
 enum class Icon {
-    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP,
+    SHIFT, SHIFT_FILL, CAPS_LOCK, DELETE, RETURN, GLOBE, SMILE, CHEVRON_DOWN, CHEVRON_UP, SWAP, GEAR, CLOSE, CHEVRON_RIGHT,
     CLOCK, HAND, PAW, FORK_KNIFE, BALL, CAR, BULB, HEART, FLAG;
 
     companion object {
@@ -82,6 +82,18 @@ object IconPainter {
             }
             Icon.CHEVRON_DOWN -> { path.moveTo(6f, 9.5f); path.lineTo(12f, 15.5f); path.lineTo(18f, 9.5f); canvas.drawPath(path, paint) }
             Icon.CHEVRON_UP -> { path.moveTo(6f, 15f); path.lineTo(12f, 9f); path.lineTo(18f, 15f); canvas.drawPath(path, paint) }
+            Icon.CHEVRON_RIGHT -> { path.moveTo(9f, 6f); path.lineTo(15f, 12f); path.lineTo(9f, 18f); canvas.drawPath(path, paint) }
+            Icon.CLOSE -> { canvas.drawLine(6f, 6f, 18f, 18f, paint); canvas.drawLine(18f, 6f, 6f, 18f, paint) }
+            Icon.GEAR -> {
+                // Eight teeth, each with a wide foot and a narrower top.
+                for (tooth in 0 until 8) for ((degrees, radius) in listOf(-14f to 7.4f, -8.5f to 9.8f, 8.5f to 9.8f, 14f to 7.4f)) {
+                    val a = Math.toRadians((45 * tooth + degrees).toDouble())
+                    val x = 12f + radius * cos(a).toFloat(); val y = 12f + radius * sin(a).toFloat()
+                    if (path.isEmpty) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close(); canvas.drawPath(path, paint)
+                canvas.drawCircle(12f, 12f, 3.1f, paint)
+            }
             Icon.SWAP -> {
                 path.moveTo(4f, 9f); path.lineTo(19f, 9f); path.moveTo(15.5f, 5.5f); path.lineTo(19f, 9f); path.lineTo(15.5f, 12.5f)
                 path.moveTo(20f, 15f); path.lineTo(5f, 15f); path.moveTo(8.5f, 11.5f); path.lineTo(5f, 15f); path.lineTo(8.5f, 18.5f)
