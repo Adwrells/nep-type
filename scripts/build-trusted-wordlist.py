@@ -47,14 +47,17 @@ REMOVE = [
 # a tag particle ("ल है"); nor is रही ("स्थिर रही").
 HINDI_ONLY = frozenset(
     "कोई नहीं में भी क्या कुछ मैं तुम लेकिन क्योंकि किया करना होता अपने जाता हूँ हुआ हुई था थी "
-    "वाले वाली वाला सकता यह वह और हैं गया रहा".split())
+    "सकता यह वह और हैं गया रहा".split())
+# Hindi uses these constantly, but Nepali has them too (सरोकारवाला, घरवाली, चिया वाला):
+# they help mark a Hindi line and are kept as words in every other line.
+SHARED_WITH_HINDI = frozenset("वाला वाली वाले".split())
 # Other Devanagari languages quoted in Nepali Wikipedia: Maithili, Bhojpuri and Marathi
 # words that are not Nepali (never kept), and Sanskrit words that only mark a line.
 OTHER_ONLY = frozenset(
     "अछि छैक छथि अपन हमर तोहर आओर सभकेँ रहल बाटे बाड़े हमनी तोहार गइल कइले "
     "आहे आणि आहेत नाही मध्ये झाला केला".split())
 SANSKRIT_MARKERS = frozenset("इति च एव तस्य यः सः नमः भवति स्मृतम् तत् अहम् त्वम्".split())
-HINDI_MARKERS = HINDI_ONLY | OTHER_ONLY | SANSKRIT_MARKERS | {"है", "सभ"}
+HINDI_MARKERS = HINDI_ONLY | SHARED_WITH_HINDI | OTHER_ONLY | SANSKRIT_MARKERS | {"है", "सभ"}
 NEPALI_MARKERS = frozenset(
     "छ छन् छु छौ छैन थियो थिए हो हुन् हुन्छ मा को का ले लाई पनि र भएको गरेको यो त्यो उनी".split())
 LINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
