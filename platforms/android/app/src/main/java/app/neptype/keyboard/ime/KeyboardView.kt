@@ -24,6 +24,7 @@ import app.neptype.keyboard.ui.dpf
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sign
 
 /** One key. Kinds behave as on iPhone: characters, commands and space act on release. */
 class Key(var label: String, val kind: Kind, var description: String, val id: String = label) {
@@ -76,7 +77,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onDeleteDown()
         fun onDeleteUp()
         fun onCursorStart()
-        fun onCursorMove(direction: Int)
+        fun onCursorMove(letters: Int, lines: Int)
         fun onCursorEnd()
         fun onPrediction(value: String)
         fun onSwipePredictions(direction: Int)
@@ -131,7 +132,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var barDownValue: String? = null
     private var barTarget = 0
     private var cursorPointer = -1
-    private var cursorX = 0f
+    private var cursorDrag: CursorDrag? = null
+    private var spaceDownX = 0f
+    private var spaceDownY = 0f
+    private var spaceX = 0f
+    private var spaceY = 0f
     private var popupKey: Key? = null
     private val handler = Handler(Looper.getMainLooper())
     private var holdRunnable: Runnable? = null
@@ -374,7 +379,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             Key.Kind.CHARACTER -> popupKey = key
             Key.Kind.DELETE -> listener?.onDeleteDown()
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
-            Key.Kind.SPACE -> waitForCursorHold(id, x)
+            Key.Kind.SPACE -> waitForCursorHold(id, x, y)
             Key.Kind.SYSTEM -> waitForGlobeHold(id)
             Key.Kind.COMMAND -> Unit
         }
@@ -383,8 +388,16 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     private fun moved(id: Int, x: Float, y: Float) {
         if (id == barPointer) return
-        if (id == cursorPointer) { moveCursor(x); return }
+        if (id == cursorPointer) { moveCursor(x, y); return }
         val key = active[id] ?: return
+        if (key.kind == Key.Kind.SPACE) {
+            val slid = CursorDrag.startsSliding(toDp(x - spaceDownX), toDp(y - spaceDownY))
+            // Count from where the slide began to move the cursor, however far this event jumped.
+            spaceX = if (slid) spaceDownX + context.dpf(CursorDrag.SLIDE_START) * (x - spaceDownX).sign else x
+            spaceY = y
+            if (slid) { startCursor(id); moveCursor(x, y) }
+            return
+        }
         if (key.kind != Key.Kind.CHARACTER) return
         if (KeyDecoder.distance(key.frame, PointF(x, y)) <= context.dpf(64f)) return
         val next = keys.filter { it.kind == Key.Kind.CHARACTER }.minByOrNull { KeyDecoder.distance(it.frame, PointF(x, y)) } ?: return
@@ -415,20 +428,27 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         invalidate()
     }
 
-    // MARK: Hold Space to move the cursor; hold the globe for the keyboard list
+    // MARK: Slide on Space, or hold it, to move the cursor; hold the globe for the keyboard list
 
-    private fun waitForCursorHold(id: Int, x: Float) {
+    private fun waitForCursorHold(id: Int, x: Float, y: Float) {
         holdRunnable?.let(handler::removeCallbacks)
-        val run = Runnable {
-            holdRunnable = null
-            if (active[id] == null || cursorPointer >= 0) return@Runnable
-            cursorPointer = id
-            cursorX = x
-            invalidate()
-            listener?.onCursorStart()
-        }
+        spaceDownX = x
+        spaceDownY = y
+        spaceX = x
+        spaceY = y
+        val run = Runnable { startCursor(id) }
         holdRunnable = run
         handler.postDelayed(run, 400)
+    }
+
+    private fun startCursor(id: Int) {
+        holdRunnable?.let(handler::removeCallbacks)
+        holdRunnable = null
+        if (active[id] == null || cursorPointer >= 0) return
+        cursorPointer = id
+        cursorDrag = CursorDrag(toDp(spaceX), toDp(spaceY))
+        invalidate()
+        listener?.onCursorStart()
     }
 
     private fun waitForGlobeHold(id: Int) {
@@ -441,10 +461,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         handler.postDelayed(run, 400)
     }
 
-    private fun moveCursor(x: Float) {
-        val step = context.dpf(9f)
-        while (x - cursorX >= step) { cursorX += step; listener?.onCursorMove(1) }
-        while (cursorX - x >= step) { cursorX -= step; listener?.onCursorMove(-1) }
+    private fun toDp(pixels: Float) = pixels / context.dpf(1f)
+
+    private fun moveCursor(x: Float, y: Float) {
+        val drag = cursorDrag ?: return
+        drag.move(toDp(x), toDp(y))
+        if (drag.letters != 0 || drag.lines != 0) listener?.onCursorMove(drag.letters, drag.lines)
     }
 
     private fun endHold(id: Int) {
