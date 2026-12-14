@@ -5,13 +5,15 @@
   "published": "2026-11-04",
   "primaryQuery": "nepali font in google docs",
   "queryVariants": [
+    "google docs nepali typing",
     "type Nepali in Google Docs",
-    "Google Docs Devanagari font",
+    "google font nepali",
+    "how to use preeti font in google docs",
     "Google Docs मा नेपाली फन्ट"
   ],
-  "searchIntent": "Choose and apply a Devanagari font in Google Docs, paste Nepali Unicode with intentional line breaks, and check that the saved document reopens correctly.",
-  "originalValue": "A verified Google Docs font-menu search and application of Noto Sans Devanagari, actual paste-without-formatting from NepType, a fresh two-line outing note, and save/reopen confirmation with exact Unicode, newline, font and size readback. Separates display problems from wrong text and explains where Docs saves the pasted document. 2026-11-30 revision: the Docs Scripts filter for Devanagari, observed in the Fonts dialog, and a 20-family specimen of Google Fonts in Chrome, with and without lang=ne, showing which families draw Nepali letters themselves, which fall back to a computer font, and which draw Nepali digits with Western shapes.",
-  "overlapReview": "The homepage owns general online typing and the guide introduces Unicode copying. Published articles cover mixed-script composition, fixed-layout choice and practice exercises. None walks through Google Docs More fonts search, named Devanagari font application, destination-format paste and a saved two-paragraph note that survives reopening. The Word candidate remains held and is not substituted with imaginary editor evidence. The future font-troubleshooting/Preeti candidates must add their own distinct diagnosis beyond this scoped Docs workflow. 2026-11-30: the Unicode/Preeti article explains missing glyphs and shaping in general; no page names the Scripts filter, compares font families or mentions digit shapes. The full stop and numbers article covers digit characters, not their appearance, and is linked.",
+  "searchIntent": "Type Nepali in Google Docs with Google's input tool or by pasting from NepType, choose a Devanagari font, and check that the saved document reopens correctly.",
+  "originalValue": "A verified Google Docs font-menu search and application of Noto Sans Devanagari, actual paste-without-formatting from NepType, a fresh two-line outing note, and save/reopen confirmation with exact Unicode, newline, font and size readback. Separates display problems from wrong text and explains where Docs saves the pasted document. 2026-11-30 revision: the Docs Scripts filter for Devanagari, observed in the Fonts dialog, and a 20-family specimen of Google Fonts in Chrome, with and without lang=ne, showing which families draw Nepali letters themselves, which fall back to a computer font, and which draw Nepali digits with Western shapes. 2026-12-14 revision: the Docs Nepali input tool, hidden until File > Language is नेपाली, tested by typing in a private document, including the suggestion list, keeping an English word with its number, the on/off button, and the separate Voice typing language box.",
+  "overlapReview": "The homepage owns general online typing and the guide introduces Unicode copying. Published articles cover mixed-script composition, fixed-layout choice and practice exercises. None walks through Google Docs More fonts search, named Devanagari font application, destination-format paste and a saved two-paragraph note that survives reopening. The Word candidate remains held and is not substituted with imaginary editor evidence. The future font-troubleshooting/Preeti candidates must add their own distinct diagnosis beyond this scoped Docs workflow. 2026-11-30: the Unicode/Preeti article explains missing glyphs and shaping in general; no page names the Scripts filter, compares font families or mentions digit shapes. The full stop and numbers article covers digit characters, not their appearance, and is linked. 2026-12-14: no NepType page covers typing inside Docs. The homepage keeps general typing intent; the Romanized article owns fixed layouts and the Unicode/Preeti article owns legacy text, both linked. The queue's Google Input Tools migration topic stays held; this covers only the tool inside Docs.",
   "keywordEvidence": {
     "provider": "Google Ads Keyword Planner",
     "researchFile": "research/2026-11-01-keywords.json",
@@ -73,6 +75,31 @@
       "url": "https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aneptype.com&start_date=20261101&end_date=20261128",
       "checked": "2026-11-30",
       "note": "From the same-day SEO review: google font nepali 4 impressions at 7.5 (2 in the previous window), page 73 impressions at 11.3 with 1 click. Page and query rows are separate, so attribution is plausible only. Small sample; the review judged the query alone too few. Revised on the verified content gap. Comparison window from about 2026-12-14."
+    },
+    {
+      "url": "https://docs.google.com/document/",
+      "checked": "2026-12-14",
+      "note": "Signed-in Docs in Chrome on Mac, pipeline's private test document. File > Language lists नेपाली; selecting it added an Input tools button (ने) with transliteration, Traditional, Romanized and handwriting entries. Typed with transliteration: bholi ghumna jaane. gave भोलि घुम्न जाने। using Space; bholi showed five Nepali spellings plus bholi; laptop showed five Nepali spellings plus laptop sixth, and 6 kept it. With the tool off bholi stayed Roman. Voice typing box stayed English (US) and lists नेपाली; microphone not used. Keyboard and handwriting entries not tested. Test text removed and language restored."
+    },
+    {
+      "url": "https://www.google.com/intl/en/inputtools/services/features/transliteration.html",
+      "checked": "2026-12-14",
+      "note": "Official Input Tools page: icon toggles transliteration, arrow selects another tool, Space or Enter takes the first candidate, a number picks that candidate."
+    },
+    {
+      "url": "https://support.google.com/docs/answer/4492226?hl=en",
+      "checked": "2026-12-14",
+      "note": "Official voice typing help: Tools > Voice typing; Nepali is in the language list; Chrome, Edge and Safari."
+    },
+    {
+      "url": "https://fonts.google.com/metadata/fonts",
+      "checked": "2026-12-14",
+      "note": "1,961 families, none named Preeti; 63 carry the devanagari subset."
+    },
+    {
+      "url": "https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aneptype.com&start_date=20261115&end_date=20261212",
+      "checked": "2026-12-14",
+      "note": "From the same-day SEO review, Nov 15-Dec 12: google docs nepali typing 21 impressions at 8.9, google font nepali 8 at 7.5, how to use preeti font in google docs 3 at 6.7, google nepali fonts 2 at 9.5; no clicks on these rows. English page 225 impressions at 8.3, 2 clicks. Query and page rows are not joined. Small sample. Compare from about 2026-12-28."
     }
   ],
   "exampleContexts": [
@@ -80,7 +107,8 @@
     "packing food and water",
     "two-paragraph document formatting",
     "father's birthday invitation",
-    "choosing a heading font"
+    "choosing a heading font",
+    "a new laptop"
   ],
   "checks": [
     {
@@ -130,6 +158,14 @@
         "mode": 0
       },
       "expectedText": "शनिबार 4 बजे घर आउनुहोस्।"
+    },
+    {
+      "request": {
+        "op": "render",
+        "source": "mero laptop nayaa chha.",
+        "mode": 0
+      },
+      "expectedText": "मेरो laptop नयाँ छ।"
     }
   ],
   "workflowVerification": {
@@ -139,13 +175,13 @@
     "result": "Actual NepType Copy text, Command+Shift+V paste, Noto Sans Devanagari font, 14 pt formatting, Saved to Drive status and reopening verified. Connector readback exactly matches both Unicode paragraphs including the line break and font/size. Private test document only; sharing unchanged."
   },
   "en": {
-    "title": "Nepali font in Google Docs: Unicode paste and saving | NepType",
-    "heading": "Type Nepali in Google Docs with a Devanagari font",
-    "description": "Filter Google Docs fonts to Devanagari, see which fonts show Nepali letters and digits, then paste a note from NepType and check it after saving.",
+    "title": "Nepali typing in Google Docs: input tools and fonts | NepType",
+    "heading": "How to type Nepali in Google Docs and choose a font",
+    "description": "Turn on Google's Nepali input tool or paste from NepType, then choose a Nepali font in Google Docs that shows every letter and digit.",
     "sections": [
       [
-        "Use a font that covers Devanagari",
-        "Noto Sans Devanagari can display the Unicode Nepali text you copy from NepType into Google Docs. Add it through Docs’ font menu, apply it to your text and check the letters. A font changes how the text looks. NepType supplies the Nepali characters; selecting a font will not convert Roman words into Nepali.",
+        "Two ways to type Nepali in Google Docs",
+        "For Nepali typing in Google Docs, turn on Google's own input tool inside the document, or write in NepType and paste the result. Both put Unicode Nepali in the document. The font is a separate choice. Noto Sans Devanagari can display the text from either one, but selecting a font will not convert Roman words into Nepali.",
         {
           "links": [
             [
@@ -160,7 +196,56 @@
         }
       ],
       [
-        "Prepare a two-line outing note",
+        "Turn on the Nepali input tool in Docs",
+        "The tool stays hidden until you set the document language to Nepali. These steps were checked in Chrome on a Mac on December 14, 2026.",
+        {
+          "steps": [
+            "Open File, then Language, and choose नेपाली. The name is written in Nepali script, next to मराठी and हिन्दी.",
+            "Find the ने button that appears at the right end of the toolbar and open the arrow beside it.",
+            "Choose the first नेपाली in the list, the one with the ने icon.",
+            "Type bholi. A numbered list of spellings opens. Press Space for the first one, भोलि, or type the number of another.",
+            "Click the ने button to turn the tool off when you want to type in English."
+          ],
+          "links": [
+            [
+              "How Google's transliteration tool works",
+              "https://www.google.com/intl/en/inputtools/services/features/transliteration.html"
+            ]
+          ]
+        }
+      ],
+      [
+        "Keep an English word in the sentence",
+        "With the tool on, Docs offers Nepali spellings for English words too. For mero laptop, it suggested five Nepali spellings of laptop and listed the Roman word sixth; pressing 6 kept it. NepType's Nepali + EN mode leaves laptop in English without a choice, as in the line below. The arrow menu in Docs also has Traditional and Romanized Nepali keyboards, where each key has a set letter.",
+        {
+          "examples": [
+            [
+              "mero laptop nayaa chha.",
+              "मेरो laptop नयाँ छ।"
+            ]
+          ],
+          "links": [
+            [
+              "Romanized keyboard or phonetic typing",
+              "/articles/nepali-romanized-keyboard-vs-phonetic-typing/"
+            ]
+          ]
+        }
+      ],
+      [
+        "Voice typing has its own language setting",
+        "Voice typing is in the Tools menu, and Google lists Nepali among its languages. Changing the document language did not change it: the box under the microphone still said English (US). Open that box and choose नेपाली before you speak. This check covered the setting only, not how accurately it hears Nepali.",
+        {
+          "links": [
+            [
+              "Google's voice typing help",
+              "https://support.google.com/docs/answer/4492226?hl=en"
+            ]
+          ]
+        }
+      ],
+      [
+        "Write a two-line note in NepType",
         "In NepType, choose Nepali + EN. Type the first sentence, press Return, then type the second. Check the output before copying. Keep the two lines separate for this exercise; the note says you plan to go out tomorrow and asks the reader to bring food and water.",
         {
           "examples": [
@@ -268,10 +353,14 @@
         "Give the document a name and wait for its status to show Saved to Drive before leaving. Reopen it and compare both sentences, the line break and the font. Google Docs saves the pasted text in Drive. NepType’s local processing applies to the typing pad, not to a document you put into another service. Save your text before closing the pad because it does not keep drafts."
       ],
       [
-        "Keep older font-encoded text separate",
-        "These steps use the Unicode text produced by NepType. An older Preeti-encoded document needs a different conversion workflow; selecting Noto Sans Devanagari does not perform that conversion.",
+        "Preeti text in Google Docs",
+        "Google Fonts does not list Preeti, and text typed in Preeti is stored as Roman letters and symbols. Choosing Noto Sans Devanagari will not turn it into Unicode Nepali, and NepType does not convert it either. Ask for a Unicode copy or use a converter that names the font, then compare the result with the original.",
         {
           "links": [
+            [
+              "Tell Preeti text from Unicode",
+              "/articles/unicode-vs-preeti-copy-paste/"
+            ],
             [
               "Write your next note",
               "/#try"
@@ -282,13 +371,13 @@
     ]
   },
   "ne": {
-    "title": "Google Docs मा नेपाली फन्ट र युनिकोड पाठ | NepType",
-    "heading": "Google Docs मा नेपाली फन्ट छानेर लेख्ने तरिका",
-    "description": "Google Docs मा देवनागरी फन्ट छुट्याउनुहोस्, कुन फन्टले नेपाली अक्षर र अङ्क देखाउँछ हेर्नुहोस्, अनि NepType को टिपोट पेस्ट गरेर जाँच्नुहोस्।",
+    "title": "Google Docs मा नेपाली टाइपिङ: इनपुट टुल र फन्ट | NepType",
+    "heading": "Google Docs मा नेपाली लेख्ने र फन्ट छान्ने तरिका",
+    "description": "Google Docs मा नेपाली इनपुट टुल खोल्नुहोस् वा NepType बाट पेस्ट गर्नुहोस्, अनि सबै अक्षर र अङ्क देखाउने नेपाली फन्ट रोज्नुहोस्।",
     "sections": [
       [
-        "देवनागरी देखाउने फन्ट रोज्नुहोस्",
-        "NepType बाट आएको युनिकोड पाठका लागि Google Docs मा Noto Sans Devanagari प्रयोग गर्न सक्नुहुन्छ। Docs को फन्ट मेनुबाट थपेर पाठमा लगाउनुहोस् र अक्षर जाँच्नुहोस्। फन्टले पाठको रूप बदल्छ। नेपाली अक्षर NepType ले बनाउँछ; फन्ट छान्दैमा रोमन शब्द नेपाली हुँदैनन्।",
+        "Google Docs मा नेपाली लेख्ने दुई तरिका",
+        "Google Docs मा नेपाली टाइपिङ गर्न कागजातभित्रै Google को इनपुट टुल खोल्नुहोस्, वा NepType मा लेखेर पेस्ट गर्नुहोस्। दुवैले कागजातमा युनिकोड नेपाली राख्छन्। फन्ट भने छुट्टै रोज्नुपर्छ। Noto Sans Devanagari ले दुवै तरिकाको पाठ देखाउन सक्छ, तर फन्ट छान्दैमा रोमन शब्द नेपाली हुँदैनन्।",
         {
           "links": [
             [
@@ -303,7 +392,56 @@
         }
       ],
       [
-        "घुम्न जाने दुई हरफको टिपोट तयार गर्नुहोस्",
+        "Docs मा नेपाली इनपुट टुल खोल्नुहोस्",
+        "कागजातको भाषा नेपाली नराखेसम्म यो टुल देखिँदैन। तलका चरण २०२६ डिसेम्बर १४ मा Mac को Chrome मा जाँचिएका हुन्।",
+        {
+          "steps": [
+            "File मेनुमा Language खोलेर नेपाली रोज्नुहोस्। यो मराठी र हिन्दीको छेउमा छ।",
+            "टुलबारको दायाँ छेउमा आएको ने बटन खोज्नुहोस् र त्यसको छेउको तीर थिच्नुहोस्।",
+            "सूचीको पहिलो नेपाली रोज्नुहोस्। त्यसको अगाडि ने चिन्ह हुन्छ।",
+            "bholi टाइप गर्नुहोस्। नम्बर लागेका हिज्जेको सूची खुल्छ। पहिलो हिज्जे भोलि राख्न Space थिच्नुहोस्, अर्को चाहिए त्यसको नम्बर थिच्नुहोस्।",
+            "अंग्रेजीमा लेख्न ने बटन थिचेर टुल बन्द गर्नुहोस्।"
+          ],
+          "links": [
+            [
+              "Google को लिप्यन्तरण टुलले कसरी काम गर्छ",
+              "https://www.google.com/intl/en/inputtools/services/features/transliteration.html"
+            ]
+          ]
+        }
+      ],
+      [
+        "वाक्यमा अंग्रेजी शब्द जस्ताको तस्तै राख्नुहोस्",
+        "टुल खुला हुँदा Docs ले अंग्रेजी शब्दका पनि नेपाली हिज्जे देखाउँछ। mero laptop लेख्दा laptop का पाँच नेपाली हिज्जे आए र रोमन शब्द छैटौँमा थियो। 6 थिच्दा laptop नै रह्यो। NepType को Nepali + EN मोडमा भने तलको वाक्यमा जस्तै laptop आफैँ अंग्रेजीमा रहन्छ। Docs को त्यही तीरभित्र ट्रेडिसनल र रोमनाइज्ड नेपाली किबोर्ड पनि छन्। तिनमा हरेक कीको अक्षर तोकिएको हुन्छ।",
+        {
+          "examples": [
+            [
+              "mero laptop nayaa chha.",
+              "मेरो laptop नयाँ छ।"
+            ]
+          ],
+          "links": [
+            [
+              "रोमनाइज्ड किबोर्ड कि उच्चारणअनुसार टाइपिङ",
+              "/articles/nepali-romanized-keyboard-vs-phonetic-typing/"
+            ]
+          ]
+        }
+      ],
+      [
+        "भ्वाइस टाइपिङको भाषा छुट्टै रोज्नुहोस्",
+        "Voice typing Tools मेनुमा छ, र Google ले यसका भाषाको सूचीमा नेपाली राखेको छ। कागजातको भाषा फेर्दा यसको भाषा फेरिएन; माइक्रोफोनमुनिको बाकसमा English (US) नै थियो। बोल्नुअघि त्यो बाकस खोलेर नेपाली रोज्नुहोस्। यहाँ भाषा रोज्ने ठाउँ मात्र जाँचिएको हो; बोलेको नेपाली कति सही लेखिन्छ, जाँचिएको छैन।",
+        {
+          "links": [
+            [
+              "Google को भ्वाइस टाइपिङ सहायता",
+              "https://support.google.com/docs/answer/4492226?hl=en"
+            ]
+          ]
+        }
+      ],
+      [
+        "NepType मा दुई हरफको टिपोट लेख्नुहोस्",
         "NepType मा Nepali + EN रोज्नुहोस्। पहिलो वाक्य लेखेर Return थिच्नुहोस्, अनि दोस्रो वाक्य लेख्नुहोस्। कपी गर्नुअघि नतिजा पढ्नुहोस्। यो अभ्यासमा दुई वाक्य छुट्टाछुट्टै हरफमा राख्नुहोस्। टिपोटमा भोलि घुम्न जाने कुरा र खाना तथा पानी ल्याउन अनुरोध छ।",
         {
           "examples": [
@@ -411,10 +549,14 @@
         "कागजातको नाम राख्नुहोस् र बाहिरिनुअघि Saved to Drive देखिएसम्म पर्खनुहोस्। फेरि खोलेर दुवै वाक्य, हरफ छुट्टिएको ठाउँ र फन्ट दाँज्नुहोस्। Google Docs ले पेस्ट गरेको पाठ Drive मा सुरक्षित राख्छ। NepType को स्थानीय रूपान्तरण टाइपिङ प्याडमा लागू हुन्छ; अर्को सेवामा राखेको कागजातमा हुँदैन। प्याडले मस्यौदा राख्दैन, त्यसैले बन्द गर्नुअघि आफ्नो पाठ सुरक्षित गर्नुहोस्।"
       ],
       [
-        "पुरानो फन्टमा बनेको पाठको तरिका छुट्टै हुन्छ",
-        "यी चरण NepType ले बनाएको युनिकोड पाठका लागि हुन्। पुरानो प्रीति एन्कोडिङमा बनेको कागजातलाई रूपान्तरण गर्ने तरिका फरक हुन्छ। Noto Sans Devanagari छान्दैमा त्यो रूपान्तरण हुँदैन।",
+        "Google Docs मा प्रीति फन्टको पाठ",
+        "Google Fonts को सूचीमा प्रीति छैन, र प्रीतिमा टाइप गरिएको पाठ रोमन अक्षर र चिन्हका रूपमा रहन्छ। Noto Sans Devanagari छान्दैमा त्यो युनिकोड नेपाली बन्दैन, NepType ले पनि त्यसलाई रूपान्तरण गर्दैन। युनिकोड प्रति माग्नुहोस् वा त्यो फन्ट चिन्ने कन्भर्टर प्रयोग गर्नुहोस्, अनि नतिजा मूल पाठसँग दाँज्नुहोस्।",
         {
           "links": [
+            [
+              "प्रीति र युनिकोड पाठ छुट्याउनुहोस्",
+              "/articles/unicode-vs-preeti-copy-paste/"
+            ],
             [
               "अर्को टिपोट लेख्नुहोस्",
               "/#try"
@@ -426,14 +568,21 @@
   },
   "editorialReview": {
     "skill": "humanizer",
-    "reviewedOn": "2026-11-30",
+    "reviewedOn": "2026-12-14",
     "languages": [
       "en",
       "ne"
     ],
-    "pass": "Read both complete drafts, titles/descriptions/headings, steps and link labels. Replaced the indirect English working-font introduction with the specific Unicode display behavior. Removed the repeated copy-and-proofread closer from the Preeti limitation in both versions. Simplified the Nepali description, replacing stiff सुरक्षित कागजात wording with the actual reopen action. Tightened the last font-dialog step in both languages to avoid repeating font application and to reflect the observed dialog-to-editor transition. Reread for natural Nepali, equivalent instructions, unnecessary contrasts, decorative rhythm, inflated claims and unsupported platform/learning claims. All literal input/output pairs, executable requests/results, source URLs, dates and structured research evidence were compared unchanged. Automated editorial review, not human authorship or expert review. 2026-11-30 revision, new sections and descriptions in both languages: cut 'It is important to know that', the no-menu-called-Nepali denial, 'simply'/'easily', the 'Not every popular font is' opener, 'quietly', a three-adjective description, the 'That way, your document will look right' closer, 'Some fonts have a surprise', the not-X-only-Y digit contrast and 'However'; matching Nepali cuts. Replaced the Docs-availability implication with the tested scope. After screenshot review and a lang=ne rerun, a Tiro/Kalam digit comparison was removed because digit shapes depend on page language. Examples, steps and links identical between draft and final (asserted). Automated editorial review, not human authorship or expert review."
+    "pass": "Read both complete drafts, titles/descriptions/headings, steps and link labels. Replaced the indirect English working-font introduction with the specific Unicode display behavior. Removed the repeated copy-and-proofread closer from the Preeti limitation in both versions. Simplified the Nepali description, replacing stiff सुरक्षित कागजात wording with the actual reopen action. Tightened the last font-dialog step in both languages to avoid repeating font application and to reflect the observed dialog-to-editor transition. Reread for natural Nepali, equivalent instructions, unnecessary contrasts, decorative rhythm, inflated claims and unsupported platform/learning claims. All literal input/output pairs, executable requests/results, source URLs, dates and structured research evidence were compared unchanged. Automated editorial review, not human authorship or expert review. 2026-11-30 revision, new sections and descriptions in both languages: cut 'It is important to know that', the no-menu-called-Nepali denial, 'simply'/'easily', the 'Not every popular font is' opener, 'quietly', a three-adjective description, the 'That way, your document will look right' closer, 'Some fonts have a surprise', the not-X-only-Y digit contrast and 'However'; matching Nepali cuts. Replaced the Docs-availability implication with the tested scope. After screenshot review and a lang=ne rerun, a Tiro/Kalam digit comparison was removed because digit shapes depend on page language. Examples, steps and links identical between draft and final (asserted). Automated editorial review, not human authorship or expert review. 2026-12-14 revision, new sections, titles and descriptions in both languages: cut 'Easily', the 'There are two main ways' run-up, the not-about-X-but-Y line, 'It is important to know that', 'Simply', and the dashed 'real time saver' claim; replaced the old Preeti closer with what the reader can do. Nepali sections were written as Nepali instructions and reread for stiff or translated wording. Seven existing sections unchanged (asserted). Automated editorial review, not human authorship or expert review.",
+    "phraseMap": {
+      "google docs nepali typing": "title, first paragraph; reordered as Nepali typing in Google Docs",
+      "nepali font in google docs (Keyword Planner, 10–100)": "description, as a Nepali font in Google Docs",
+      "type nepali in google docs": "H1 and first section heading",
+      "google font nepali / google nepali fonts": "existing font sections and the Google Fonts links; no extra wording added",
+      "how to use preeti font in google docs": "last section heading, Preeti text in Google Docs, with the truthful limit"
+    }
   },
-  "modified": "2026-11-30",
+  "modified": "2026-12-14",
   "fontSpecimen": {
     "checkedOn": "2026-11-30",
     "environment": "Chrome headless on Mac, Google Fonts CSS2, CDP platform fonts per line",
