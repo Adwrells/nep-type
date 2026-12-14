@@ -190,23 +190,21 @@ pub fn composer_update(c: &mut Composer, request: &Value) -> Result<Value, Strin
         }
     }
     let mut value = json!({"state":{"current":c.current},"canUndo":!c.past.is_empty(),"canRedo":!c.future.is_empty()});
-    if request["deferRender"].as_bool() != Some(true) {
-        value["rendered"] = json!(c.rendered());
+    let pad = text(request, "op") == "pad";
+    let token = if pad && c.current.mode != 1 {
+        active(&c.current.source, request["caret"].as_u64().unwrap_or(0) as usize)
+    } else {
+        None
+    };
+    let render = request["deferRender"].as_bool() != Some(true);
+    // The text and the suggestions come from one reading of the document.
+    let choices = if render || token.is_some() { c.context() } else { vec![] };
+    let choice = token.as_ref().and_then(|token| choices.iter().find(|v| v.token == *token).cloned());
+    if render {
+        value["rendered"] = json!(c.rendered_from(choices));
     }
-    if text(request, "op") == "pad" {
-        let caret = request["caret"].as_u64().unwrap_or(0) as usize;
-        let token = if c.current.mode == 1 {
-            None
-        } else {
-            active(&c.current.source, caret)
-        };
-        let mut candidates = token
-            .as_ref()
-            .and_then(|token| {
-                context(&c.current.source, c.current.mode)
-                    .into_iter()
-                    .find(|v| v.token == *token)
-            })
+    if pad {
+        let mut candidates = choice
             .map(|v| contextual_candidates(&v, c.current.mode))
             .unwrap_or_default();
         if let Some(ref token) = token {

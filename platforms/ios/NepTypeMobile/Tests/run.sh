@@ -14,7 +14,7 @@ mkdir -p "$app" "$work/cache"
 cleanup() { xcrun simctl uninstall "$udid" "$app_id" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT HUP INT TERM
 bash "$project/../../scripts/build-apple-engine.sh" iphonesimulator
-xcrun --sdk iphonesimulator swiftc -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -D NEPTYPE_CONTAINER_TEST -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project/NepTypeMobile/AppDelegate.swift" "$project/NepTypeMobile/KeyboardSetup.swift" "$project/NepTypeMobile/Analytics.swift" "$project/NepTypeKeyboard/KeyTaps.swift" "$project/../../Sources/NepaliCore/Composer.swift" "$project/../../Sources/NepaliCore/LocalExperience.swift" "$project/../../Sources/NepaliCore/Transliterator.swift" "$project/../../Sources/NepaliCore/GeneratedIndexes.swift" "$project/../../Sources/NepaliCore/GeneratedAliasIndex.swift" "$project/NepTypeMobile/Tests/ContainerHost.swift" -o "$app/ContainerHost"
+xcrun --sdk iphonesimulator swiftc -I "$project/../../shared/include" "$project/../../build/rust-apple/iphonesimulator/libneptype_engine.a" -D NEPTYPE_CONTAINER_TEST -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator -module-cache-path "$work/cache" -parse-as-library "$project/NepTypeMobile/AppDelegate.swift" "$project/NepTypeMobile/KeyboardSetup.swift" "$project/NepTypeMobile/ReviewRequest.swift" "$project/NepTypeMobile/Analytics.swift" "$project/NepTypeKeyboard/KeyTaps.swift" "$project/NepTypeKeyboard/KeyboardDays.swift" "$project/../../Sources/NepaliCore/Composer.swift" "$project/../../Sources/NepaliCore/LocalExperience.swift" "$project/../../Sources/NepaliCore/Transliterator.swift" "$project/../../Sources/NepaliCore/GeneratedIndexes.swift" "$project/../../Sources/NepaliCore/GeneratedAliasIndex.swift" "$project/NepTypeMobile/Tests/ContainerHost.swift" -o "$app/ContainerHost"
 python3 "$project/../../scripts/engine-data.py" stage "$app/"
 cp "$project/../../engine/data/neptype.pack" "$project/../../engine/data/translit.model" "$app/"
 cat > "$app/Info.plist" <<'PLIST'
@@ -27,7 +27,7 @@ result="$container/tmp/neptype-container-check.json"
 xcrun simctl launch --console "$udid" "$app_id" &
 host_pid=$!
 attempt=0
-while [ ! -f "$result" ] && [ "$attempt" -lt 250 ]; do
+while [ ! -f "$result" ] && [ "$attempt" -lt 350 ]; do
   sleep 0.1
   attempt=$((attempt + 1))
 done

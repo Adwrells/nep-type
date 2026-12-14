@@ -52,6 +52,9 @@ final class KeyboardViewController: UIInputViewController {
     var testOwnEditGrace: TimeInterval?
     var testFullAccess: Bool?
     var testKeyTapSettings: KeyTapSettings?
+    var testKeyboardDays: KeyboardDays?
+    /// Only with Full Access; nil otherwise.
+    private var keyboardDays: KeyboardDays?
     func testChangePage(by offset: Int) { changeCandidatePage(by: offset) }
     func testMoveCursor(_ direction: Int) { moveCursor(direction) }
     func testReset() { forgetComposition(); stopCursor(); shift = .automatic; lastShiftTap = 0; lastSpaceTap = 0; updateKeyboard() }
@@ -232,6 +235,7 @@ final class KeyboardViewController: UIInputViewController {
 
     func refreshKeyTaps() {
         keyTaps.refresh(fullAccess: testFullAccess ?? hasFullAccess, settings: testKeyTapSettings ?? KeyTapSettings())
+        keyboardDays = testFullAccess ?? hasFullAccess ? testKeyboardDays ?? KeyboardDays() : nil
     }
     /// For buttons outside the key grid, which reports its own presses.
     @objc private func tapFeedback() { keyTaps.tap() }
@@ -1265,6 +1269,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func type(_ title: String, asNewWord: Bool = false) {
         if holdsKey({ [weak self] in self?.type(title) }) { return }
+        keyboardDays?.note()
         confirmOwnership()
         var value = title
         if automaticSpace {

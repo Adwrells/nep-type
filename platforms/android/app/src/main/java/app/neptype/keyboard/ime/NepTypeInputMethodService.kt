@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.neptype.keyboard.app.MainActivity
 import app.neptype.keyboard.core.InputSession
+import app.neptype.keyboard.core.KeyboardDays
 import app.neptype.keyboard.core.TouchedWord
 import app.neptype.keyboard.core.Transliterator
 import app.neptype.keyboard.core.TypingLanguage
@@ -47,6 +48,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     private enum class Page { LETTERS, SYMBOLS, MORE_SYMBOLS }
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var keyboardDays: KeyboardDays
     private val handler = Handler(Looper.getMainLooper())
 
     // Typing state
@@ -135,6 +137,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         prefs = storage.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         KeyTaps.load(this)
         KeyPreview.load(this)
+        keyboardDays = KeyboardDays(this)
         savedSpellings += readMap(SPELLINGS)
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)
@@ -977,6 +980,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun typeKey(title: String, digitIndex: Int? = null) {
+        keyboardDays.note()
         confirmOwnership()
         // Keep the ASCII key in the owned composition, even while it shows Nepali digits.
         // If the next key is a letter, the engine can leave the entire token literal.

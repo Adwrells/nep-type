@@ -54,14 +54,13 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         // The whole flow, with a fake keyboard count and Settings.
         let suite = "app.neptype.containerhost.flow", flowDefaults = UserDefaults(suiteName: suite)!
         flowDefaults.removePersistentDomain(forName: suite)
-        var keyboards = 2, settingsRequests = 0, changes = 0, reviews = 0
+        var keyboards = 2, settingsRequests = 0, changes = 0
         let flow = KeyboardSetup(defaults: flowDefaults, activeModes: { keyboards })
         flow.recordBaseline()
         let tapsSuite = "app.neptype.containerhost.taps", tapsDefaults = UserDefaults(suiteName: tapsSuite)!
         tapsDefaults.removePersistentDomain(forName: tapsSuite)
         let taps = KeyTapSettings(defaults: tapsDefaults)
-        let guideFlow = KeyboardSetupViewController(setup: flow, keyTaps: taps, openSettings: { settingsRequests += 1 }, onChange: { changes += 1 },
-                                                    requestReview: { _ in reviews += 1 })
+        let guideFlow = KeyboardSetupViewController(setup: flow, keyTaps: taps, openSettings: { settingsRequests += 1 }, onChange: { changes += 1 })
         controller.presentedViewController!.addChild(guideFlow)
         guideFlow.view.frame = root.bounds
         root.addSubview(guideFlow.view)
@@ -138,6 +137,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["detected_after_practice"] = flow.keyboardDetected
         keyboards = 2; checks["not_detected_after_removal"] = !flow.keyboardDetected; keyboards = 3
         checkPromptLimits()
+        checkReviewLimits()
         // Copy prompt limits and "already on".
         let limitSuite = "app.neptype.containerhost.limits", limitDefaults = UserDefaults(suiteName: limitSuite)!
         limitDefaults.removePersistentDomain(forName: limitSuite)
@@ -159,27 +159,23 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         waitFor("flow_done_screen", { guideFlow.stage == .done }) {
             self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
             otherDefaults.removePersistentDomain(forName: otherSuite)
-            self.waitFor("review_requested_after_success", { reviews == 1 }) {
-                self.checks["review_once_per_install"] = !flow.claimReviewRequest() && guideFlow.reviewRequested
-                self.checks["review_not_before_success"] = !KeyboardSetup(defaults: UserDefaults(suiteName: "app.neptype.containerhost.unused")!).claimReviewRequest()
-                fits("done"); shot(root, "done")
-                // Haptics: one optional step, never opened on its own, and offered once.
-                let before = settingsRequests
-                tap("keyboard-setup-finish")
-                self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
-                self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("sends nothing") == true }
-                self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
-                fits("keytaps"); shot(root, "keytaps")
-                self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
-                tap("keyboard-setup-key-taps-settings")
-                self.checks["key_taps_opens_settings"] = settingsRequests == before + 1 && taps.access == .waiting
-                self.checks["key_taps_offered_once"] = !flow.claimKeyTapsOffer()
-                self.checkKeyTapsRow(taps)
-                tapsDefaults.removePersistentDomain(forName: tapsSuite)
-                guideFlow.willMove(toParent: nil); guideFlow.view.removeFromSuperview(); guideFlow.removeFromParent()
-                flowDefaults.removePersistentDomain(forName: suite)
-                self.checkDismissal(all)
-            }
+            fits("done"); shot(root, "done")
+            // Haptics: one optional step, never opened on its own, and offered once.
+            let before = settingsRequests
+            tap("keyboard-setup-finish")
+            self.checks["key_taps_offered_last"] = guideFlow.stage == .keyTaps && find("keyboard-setup-key-taps-skip") != nil
+            self.checks["key_taps_explains_privacy"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("your typing stays on your phone") == true }
+            self.checks["key_taps_says_where_to_find_it_later"] = self.descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "You can turn this on later in NepType's settings." }
+            fits("keytaps"); shot(root, "keytaps")
+            self.checks["key_taps_settings_needs_tap"] = settingsRequests == before && taps.access == .off
+            tap("keyboard-setup-key-taps-settings")
+            self.checks["key_taps_opens_settings"] = settingsRequests == before + 1 && taps.access == .waiting
+            self.checks["key_taps_offered_once"] = !flow.claimKeyTapsOffer()
+            self.checkKeyTapsRow(taps)
+            tapsDefaults.removePersistentDomain(forName: tapsSuite)
+            guideFlow.willMove(toParent: nil); guideFlow.view.removeFromSuperview(); guideFlow.removeFromParent()
+            flowDefaults.removePersistentDomain(forName: suite)
+            self.checkDismissal(all)
         }
     }
     func checkKeyTapsRow(_ taps: KeyTapSettings) {
@@ -203,6 +199,124 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         checks["key_taps_asks_for_access"] = asked == 1
         off.refresh(); checks["key_taps_not_now_turns_back_off"] = !offToggle.isOn
         defaults.removePersistentDomain(forName: suite)
+    }
+    /// When the rating prompt may be requested: counts, spacing, versions and stops.
+    func checkReviewLimits() {
+        let suite = "app.neptype.containerhost.review", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var date = Date(timeIntervalSince1970: 1_800_000_000)
+        func wait(_ days: Double) { date = date.addingTimeInterval(days * 86_400) }
+        func request(_ version: String) -> ReviewRequest { ReviewRequest(defaults: defaults, version: version, now: { date }) }
+        func restart() { defaults.removePersistentDomain(forName: suite) }
+        restart()
+        let first = request("1")
+        first.recordSuccess(); checks["review_not_after_first_success"] = !first.claim(visits: 5)
+        first.recordSuccess(); checks["review_not_on_first_visit"] = !first.claim(visits: 1)
+        checks["review_after_second_success"] = first.claim(visits: 2)
+        first.recordSuccess(); wait(119)
+        checks["review_waits_120_days"] = !request("2").claim(visits: 9)
+        wait(1)
+        checks["review_once_per_version"] = !request("1").claim(visits: 9)
+        checks["review_again_after_update"] = request("2").claim(visits: 9)
+        wait(120)
+        checks["review_needs_new_success"] = !request("3").claim(visits: 9)
+        request("3").recordSuccess()
+        checks["review_third_time"] = request("3").claim(visits: 9)
+        wait(400); request("4").recordSuccess()
+        checks["review_three_times_at_most"] = !request("4").claim(visits: 9)
+        restart()
+        let stopped = request("1")
+        stopped.recordSuccess(); stopped.recordSuccess(); stopped.recordProblem(); wait(29)
+        checks["review_quiet_after_problem"] = !stopped.claim(visits: 9)
+        wait(1); checks["review_after_problem_pause"] = stopped.claim(visits: 9)
+        restart()
+        let rated = request("1")
+        rated.recordSuccess(); rated.recordSuccess(); rated.recordStoreOpened()
+        checks["review_stops_after_rating_link"] = !rated.claim(visits: 9)
+        restart()
+        defaults.set(true, forKey: "neptype.keyboardSetup.reviewRequested")
+        let upgraded = request("1")
+        upgraded.recordSuccess(); upgraded.recordSuccess()
+        checks["review_counts_old_setup_request"] = !upgraded.claim(visits: 9)
+        wait(120); checks["review_after_old_setup_request"] = request("1").claim(visits: 9)
+        checks["review_link_writes_review"] = ReviewRequest.storeURL.absoluteString == "https://apps.apple.com/app/id6829130224?action=write-review"
+    }
+    /// The typing pad's side: only after the text was used, once things are quiet.
+    func checkReviewMoments(then next: @escaping () -> Void) {
+        let suite = "app.neptype.containerhost.moments", defaults = UserDefaults(suiteName: suite)!
+        let original = controller!
+        var reviews = 0
+        func pad(keyboardOn: Bool) {
+            defaults.removePersistentDomain(forName: suite)
+            defaults.set(true, forKey: "neptype.keyboardSetupPresented.v1")
+            let setup = KeyboardSetup(defaults: defaults, activeModes: { 2 })
+            if keyboardOn { setup.markOn(); setup.markDone() }
+            setup.registerOpen()
+            controller = WelcomeViewController(setupDefaults: defaults, keyboardSetup: setup, openPrompts: false,
+                                               reviewDelay: 0.2, showReviewPrompt: { _ in reviews += 1 })
+            window?.rootViewController = controller
+        }
+        func leave() { NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
+        func comeBack() { NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil) }
+        func copy(_ text: String, _ output: String, then next: @escaping () -> Void) {
+            write(text)
+            waitFor("review_pad_\(text)", { self.field("nepali-output")?.text == output && self.button("copy-output")?.isEnabled == true }) {
+                self.button("copy-output")?.sendActions(for: .touchUpInside); next()
+            }
+        }
+        func settled(_ name: String, _ expected: Int, then next: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.checks[name] = reviews == expected; next() }
+        }
+        func checkShare() {
+            pad(keyboardOn: true)
+            waitFor("review_pad_for_share", { self.controller.viewIfLoaded?.window != nil && defaults.integer(forKey: "neptype.app.opens") == 2 }) {
+                copy("ma", "म") {
+                    self.write("namaste"); self.controller.shareFinished(completed: true)
+                    settled("review_after_finished_share", 2) {
+                        defaults.removePersistentDomain(forName: suite)
+                        self.controller = original
+                        self.window?.rootViewController = original
+                        next()
+                    }
+                }
+            }
+        }
+        pad(keyboardOn: true)
+        waitFor("review_pad_second_visit", { self.controller.viewIfLoaded?.window != nil && defaults.integer(forKey: "neptype.app.opens") == 2 }) {
+            copy("ma", "म") {
+                self.button("copy-output")?.sendActions(for: .touchUpInside)
+                leave(); comeBack()
+                settled("review_same_text_counts_once", 0) {
+                    copy("namaste", "नमस्ते") {
+                        settled("review_not_while_still_in_app", 0) {
+                            leave(); comeBack(); self.write("namaste ma")
+                            settled("review_not_while_typing", 0) {
+                                self.controller.shareFinished(completed: false)
+                                settled("review_not_after_cancelled_share", 0) {
+                                    copy("namaste", "नमस्ते") {
+                                        leave(); comeBack()
+                                        settled("review_after_coming_back", 1) {
+                                            self.write("ma"); self.controller.shareFinished(completed: true)
+                                            settled("review_not_twice", 1) {
+                                                pad(keyboardOn: false)
+                                                self.waitFor("review_pad_keyboard_off", { self.controller.viewIfLoaded?.window != nil && defaults.integer(forKey: "neptype.app.opens") == 2 }) {
+                                                    copy("ma", "म") { copy("namaste", "नमस्ते") {
+                                                        self.checks["review_other_prompt_is_showing"] = self.view("copy-prompt") != nil
+                                                        self.button("copy-prompt-not-now")?.sendActions(for: .touchUpInside)
+                                                        leave(); comeBack()
+                                                        settled("review_not_with_another_prompt", 1, then: checkShare)
+                                                    } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     /// Resume and survey limits, detection baselines and the survey sheet.
     func checkPromptLimits() {
@@ -262,7 +376,7 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
                 let setUp = self.descendants(help.view).first { $0.accessibilityIdentifier == "help-keyboard-setup" } as? UIButton
                 setUp?.sendActions(for: .touchUpInside)
                 self.waitFor("settings_reopen_guide", { self.controller.presentedViewController is KeyboardSetupViewController }) {
-                    self.controller.presentedViewController?.dismiss(animated: false) { self.checkTyping() }
+                    self.controller.presentedViewController?.dismiss(animated: false) { self.checkReviewMoments { self.checkTyping() } }
                 }
                 }
             }
@@ -386,8 +500,11 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
             let all = self.descendants(help.view)
             let labels = all.compactMap { ($0 as? UILabel)?.text }
             self.checks["key_taps_switch_in_settings"] = all.contains { $0.accessibilityIdentifier == "key-taps" }
-self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
+            self.checks["setup_available_in_settings"] = all.contains { $0.accessibilityIdentifier == "help-keyboard-setup" }
             try? UIGraphicsImageRenderer(size: help.view.bounds.size).image { _ in help.view.drawHierarchy(in: help.view.bounds, afterScreenUpdates: true) }.pngData()?.write(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("neptype-setup-settings.png"))
+            let feedbackRows = ["rate-neptype", "report-problem"].compactMap { id in all.first { $0.accessibilityIdentifier == id } as? UIButton }
+            self.checks["feedback_rows_in_settings"] = feedbackRows.map(\.accessibilityLabel) == ["Rate NepType", "Report a typing problem"]
+                && feedbackRows.allSatisfy { $0.bounds.height >= 44 && $0.bounds.width > 200 }
             self.checks["privacy_and_limits_retained"] = labels.contains { $0.contains("works offline") && $0.contains("does not need Full Access") }
             let analytics = all.compactMap { $0 as? UISwitch }.first { $0.accessibilityIdentifier == "usage-analytics" }
             self.checks["analytics_control_available"] = analytics?.accessibilityLabel == "Share anonymous usage analytics"
