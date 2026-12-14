@@ -117,7 +117,23 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         let practice = find("keyboard-setup-practice") as! UITextField
         practice.text = "namaste "; practice.sendActions(for: .editingChanged)
         checks["flow_roman_not_accepted"] = flow.state == .on && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text?.contains("another keyboard") == true }
+        func changeKeyboard() { NotificationCenter.default.post(name: UITextInputMode.currentInputModeDidChangeNotification, object: nil) }
+        // The word is cleared a moment later, so a second guide is left waiting and checked below.
+        let otherSuite = "app.neptype.containerhost.other", otherDefaults = UserDefaults(suiteName: otherSuite)!
+        otherDefaults.removePersistentDomain(forName: otherSuite)
+        let otherSetup = KeyboardSetup(defaults: otherDefaults, activeModes: { 3 }); otherSetup.markOn()
+        let otherFlow = KeyboardSetupViewController(setup: otherSetup, openSettings: {})
+        otherFlow.loadViewIfNeeded()
+        (descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-demo-try" } as? UIButton)?.sendActions(for: .touchUpInside)
+        let otherField = descendants(otherFlow.view).first { $0.accessibilityIdentifier == "keyboard-setup-practice" } as! UITextField
+        otherField.text = "namaste "; otherField.sendActions(for: .editingChanged)
+        checks["practice_shows_other_keyboard_word_first"] = otherField.text == "namaste "
+        practice.text = "namaste"; practice.sendActions(for: .editingChanged); changeKeyboard()
+        checks["practice_clears_on_keyboard_change"] = practice.text?.isEmpty == true
+            && descendants(guideFlow.view).contains { ($0 as? UILabel)?.text == "Once NepType is chosen, type namaste, then space." }
         practice.text = "नमस्ते "; practice.sendActions(for: .editingChanged)
+        changeKeyboard()
+        checks["practice_keeps_nepali_on_keyboard_change"] = practice.text == "नमस्ते "
         checks["flow_nepali_completes"] = flow.state == .done && !flow.practiceFailed && !flow.resumeEligible
         checks["detected_after_practice"] = flow.keyboardDetected
         keyboards = 2; checks["not_detected_after_removal"] = !flow.keyboardDetected; keyboards = 3
@@ -141,6 +157,8 @@ final class ContainerHost: UIResponder, UIApplicationDelegate {
         fresh.markClosed(); checks["banner_hidden_after_closing"] = !fresh.showsBanner && fresh.state == .notOn
         limitDefaults.removePersistentDomain(forName: limitSuite)
         waitFor("flow_done_screen", { guideFlow.stage == .done }) {
+            self.checks["practice_clears_other_keyboard_word"] = otherField.text?.isEmpty == true && otherFlow.stage == .practice && otherSetup.state == .on
+            otherDefaults.removePersistentDomain(forName: otherSuite)
             self.waitFor("review_requested_after_success", { reviews == 1 }) {
                 self.checks["review_once_per_install"] = !flow.claimReviewRequest() && guideFlow.reviewRequested
                 self.checks["review_not_before_success"] = !KeyboardSetup(defaults: UserDefaults(suiteName: "app.neptype.containerhost.unused")!).claimReviewRequest()
