@@ -1,7 +1,9 @@
 [build]
   base = "landing-page"
-  # Shared Rust and dictionary changes live outside the website directory.
-  ignore = "exit 1"
+  # Exit 0 skips a build, exit 1 runs it. Pushes to main never deploy to production:
+  # go live with the Netlify build hook, which bypasses this rule. Pull request previews
+  # always build, because shared Rust and dictionary changes live outside this directory.
+  ignore = "test \"$CONTEXT\" = production"
   command = "npm test && node build.mjs"
   publish = "dist"
 
