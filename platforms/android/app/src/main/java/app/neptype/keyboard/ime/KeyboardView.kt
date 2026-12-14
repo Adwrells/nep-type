@@ -120,6 +120,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     // Layout
     private var compact = false
+    /** Asks for one more key row of height, so the letters keep almost their size. */
+    var showsNumberRow = false
+        set(value) { if (field != value) { field = value; requestLayout(); invalidate() } }
     val barHeight get() = context.dpf(if (compact) 36f else 44f)
     private val rowSpacing get() = context.dpf(if (compact) 6f else 11.7f)
     private val topInset get() = context.dpf(6f)
@@ -187,7 +190,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
         compact = width / metrics.density > 600 && resources.configuration.smallestScreenWidthDp < 600
-        val height = context.dpf(if (compact) 218f else 287f).toInt()
+        val extra = if (showsNumberRow) context.dpf(44f) else 0f
+        val height = context.dpf(if (compact) 218f else 287f).toInt() + extra.toInt()
         setMeasuredDimension(width, height)
     }
 
@@ -231,7 +235,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
                     for (key in buttons.subList(space + 1, buttons.size - 1).asReversed()) { place(key, end - keyWidth, keyWidth); end -= keyWidth + gap }
                     place(buttons[space], start, end - start)
                 }
-                2 -> {
+                rows.size - 2 -> {
                     place(buttons.first(), 0f, function)
                     place(buttons.last(), width - function, function)
                     val middle = buttons.drop(1).dropLast(1)

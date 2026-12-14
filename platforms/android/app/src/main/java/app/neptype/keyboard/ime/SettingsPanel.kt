@@ -39,10 +39,12 @@ class SettingsPanel(
     private val colors: KeyboardColors,
     barHeight: Int,
     private var language: TypingLanguage,
+    private val numberRowOn: Boolean,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
         fun onLanguage(language: TypingLanguage)
+        fun onNumberRow(on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
         fun onClose()
@@ -125,27 +127,32 @@ class SettingsPanel(
     private fun rows() = LinearLayout(context).apply {
         orientation = VERTICAL
         background = rounded(colors.key, context.dpf(10f))
-        val haptics = Switch(context).apply {
-            text = "Haptic feedback"
-            textSize = 16f
-            setTextColor(colors.text)
-            minHeight = context.dp(46)
-            setPadding(context.dp(14), 0, context.dp(14), 0)
-            isChecked = KeyTaps.enabled
-            // Android fades its own track so much that on and off look alike on these colours.
-            trackDrawable = StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_checked), track(SetupStyle.blue))
-                addState(intArrayOf(), track(colors.settingsOff))
-            }
-            thumbDrawable = rounded(Color.WHITE, context.dpf(13f), context.dp(3), Color.TRANSPARENT).apply { setSize(context.dp(26), context.dp(26)) }
-            // The first tap felt after turning it on shows what the setting does.
-            setOnCheckedChangeListener { view, on -> KeyTaps.set(context, on); view.tapFeedback() }
-        }
-        addView(haptics, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The first tap felt after turning haptics on shows what the setting does.
+        addView(settingSwitch("Haptic feedback", KeyTaps.enabled) { KeyTaps.set(context, it) },
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(divider())
+        addView(settingSwitch("Number row", numberRowOn) { listener.onNumberRow(it) },
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())
         addView(link("Open NepType") { listener.onOpenApp() })
+    }
+
+    private fun settingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(context).apply {
+        text = title
+        textSize = 16f
+        setTextColor(colors.text)
+        minHeight = context.dp(46)
+        setPadding(context.dp(14), 0, context.dp(14), 0)
+        isChecked = checked
+        // Android fades its own track so much that on and off look alike on these colours.
+        trackDrawable = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), track(SetupStyle.blue))
+            addState(intArrayOf(), track(colors.settingsOff))
+        }
+        thumbDrawable = rounded(Color.WHITE, context.dpf(13f), context.dp(3), Color.TRANSPARENT).apply { setSize(context.dp(26), context.dp(26)) }
+        setOnCheckedChangeListener { view, on -> onChange(on); view.tapFeedback() }
     }
 
     private fun track(color: Int) = rounded(color, context.dpf(13f)).apply { setSize(context.dp(46), context.dp(26)) }
