@@ -90,6 +90,9 @@ fn a_word_of_both_languages_stays_english_in_an_english_sentence() {
 fn names_and_places_are_still_nepali() {
     assert_eq!(render("paris ramro sahar ho", 0), "पेरिस राम्रो सहर हो");
     assert_eq!(render("dev", 0), "देव");
+    assert_eq!(render("sita", 0), "सीता");
+    assert_eq!(render("sita pokhara gayeki chin", 0), "सीता पोखरा गएकी छिन");
+    assert_eq!(render("sita", 2), "सीता");
 }
 
 #[test]
