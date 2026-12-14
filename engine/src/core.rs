@@ -1154,6 +1154,7 @@ fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> 
         .or_else(|| respelled(key, current))
         .or_else(|| aspirated_first(key, current))
         .or_else(|| crate::verb_forms::instead_of(key, current))
+        .or_else(|| verb_stem_first(current, options))
 }
 /// The word in -ाइ or -ाई for a final "ai" first read as ै: kamai is कमाइ (earnings), not कमै.
 /// Nepali text splits such a word between its two spellings, so they are counted together
@@ -1323,6 +1324,61 @@ fn verb_at(word: &[char], at: usize) -> (u32, usize) {
 fn reviewed_half_kha_stem(word: &[char], at: usize) -> bool {
     let stem: String = word[..=at].iter().collect();
     REVIEWED_HALF_KHA_STEMS.contains(&stem.as_str())
+}
+/// The verb-stem evidence at the first क/ख whose root is used: how often the stem's own
+/// forms are used, in how many forms, whether it is a reviewed root, and whether the word
+/// keeps the stem's half form (राख्नु) rather than a vowel (राखिदिनु) or a wrong च (राख्च).
+fn verb_stem(word: &str) -> Option<(u32, usize, bool, bool)> {
+    let chars: Vec<char> = word.chars().collect();
+    let d = Dictionaries::shared();
+    for at in 0..chars.len() {
+        if !matches!(chars[at], 'क' | 'ख') {
+            continue;
+        }
+        let stem: String = chars[..=at].iter().collect();
+        if stem.chars().count() < 2 {
+            continue;
+        }
+        let counts: Vec<u32> = CONSONANT_STEM_ENDINGS.iter().map(|e| d.frequency(&format!("{stem}{e}"))).collect();
+        let evidence = counts.iter().sum();
+        let reviewed = REVIEWED_HALF_KHA_STEMS.contains(&stem.as_str());
+        if evidence == 0 && !reviewed {
+            continue;
+        }
+        let joined = chars.get(at + 1) == Some(&'्') && chars.get(at + 2).is_some_and(|c| VERB_JOINS.contains(c));
+        return Some((evidence, counts.iter().filter(|n| **n > 0).count(), reviewed, joined));
+    }
+    None
+}
+/// The spelling with the part-2 differences folded: the sign ा and च/छ. This keeps the
+/// rule from touching unrelated shape-equal words (सुख्यो vs सुक्यो, बनाऊ vs बनाउ).
+fn verb_spelling(word: &str) -> String {
+    word.replace('ा', "").replace('च', "छ")
+}
+/// A rare full-kh verb form that a short-अ or च reading currently beats: prefer the reading
+/// with the verb stem's evidence (issue 127, part 2). It only acts when the current first
+/// spelling is rare and the two readings differ only in the part-2 vowel or ending.
+fn verb_stem_first(current: &str, options: &[String]) -> Option<String> {
+    let d = Dictionaries::shared();
+    if d.frequency(current) >= fallback::WEIGHTS.min_count {
+        return None;
+    }
+    let (current_evidence, _, _, current_joined) = verb_stem(current).unwrap_or((0, 0, false, false));
+    let target = verb_spelling(current);
+    let mut best: Option<(u32, String)> = None;
+    for option in options {
+        if option == current || !native(option) || verb_spelling(option) != target {
+            continue;
+        }
+        let Some((evidence, forms, reviewed, joined)) = verb_stem(option) else { continue };
+        let better = (joined && !current_joined)
+            || (reviewed && current_evidence == 0)
+            || (evidence >= VERB_EVIDENCE && forms >= 2 && evidence > current_evidence);
+        if better && best.as_ref().is_none_or(|(e, _)| evidence > *e) {
+            best = Some((evidence, option.clone()));
+        }
+    }
+    best.map(|(_, word)| word)
 }
 fn read_aspiration(key: &str) -> Aspirated {
     let d = Dictionaries::shared();

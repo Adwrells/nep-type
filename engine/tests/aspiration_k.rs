@@ -66,6 +66,19 @@ fn the_verbs_of_the_issue_have_the_half_kha_first() {
 }
 
 #[test]
+fn rare_full_kh_verb_forms_keep_the_verb_first() {
+    first(&[
+        ("rakhnubhayo", "राख्नुभयो"),
+        ("rakhdinu", "राख्दिनु"),
+        ("rakhidinu", "राखिदिनु"),
+        ("chakhdai", "चाख्दै"),
+        ("chakhcha", "चाख्छ"),
+        ("pokhcha", "पोख्छ"),
+        ("jokhcha", "जोख्छ"),
+    ]);
+}
+
+#[test]
 fn every_word_of_the_issue_offers_the_half_kha() {
     offered(&WRITE);
     offered(&KEEP);
