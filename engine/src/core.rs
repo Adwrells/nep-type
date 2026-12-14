@@ -1064,7 +1064,7 @@ pub(crate) fn shape(word: &str) -> String {
 }
 /// The everyday spelling NepType writes for a formal one: ं for a nasal letter before a
 /// consonant of its class (सञ्चालन → संचालन), त्व for त्त्व.
-fn everyday(word: &str) -> String {
+pub(crate) fn everyday(word: &str) -> String {
     let chars: Vec<char> = word.chars().collect();
     let mut out = String::new();
     let mut i = 0;
@@ -1096,7 +1096,7 @@ fn syllable(text: &str) -> bool {
         && reading.chars().filter(|c| ('क'..='ह').contains(c)).count() <= 1
 }
 /// Everyday spellings NepType keeps first, with any ending after them: ठूलो, रुप, सहर.
-const EVERYDAY_STEMS: [&str; 3] = ["ठूल", "रुप", "सहर"];
+pub(crate) const EVERYDAY_STEMS: [&str; 3] = ["ठूल", "रुप", "सहर"];
 /// A better first word than `current` for the typed `key`, from the suggestions `options`
 /// or a fuller spelling of the key; None keeps `current`.
 fn better_first(key: &str, current: &str, options: &[String]) -> Option<String> {

@@ -1,3 +1,4 @@
+pub mod completions;
 pub mod core;
 pub mod dictionary;
 pub mod fallback;
@@ -38,6 +39,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
         "phonetic" => json!(phonetic(s)),
         "known" => json!(d.known(&s.to_lowercase())),
         "candidates" => json!(candidates(s)),
+        "completions" => json!(completions::completions(s, m)),
         "experimental" => json!(experimental(s)),
         "aksharantar" => json!(aksharantar(s)), // legacy protocol name
         "dictionaryCandidates" => json!(Dictionaries::shared().intentional(&s.to_lowercase())),

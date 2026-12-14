@@ -129,6 +129,8 @@ pub struct Dictionaries {
     pub common: HashSet<String>,
     /// Reviewed spellings, sorted. Many everyday words exist only here and not in the pool.
     reviewed: Vec<String>,
+    /// The reviewed everyday words (common-spelling-preferences.json), sorted.
+    everyday: Vec<String>,
     english: &'static [u8],
     pool: &'static [u8],
     aliases: &'static [u8],
@@ -172,6 +174,9 @@ impl Dictionaries {
             for values in meta.lexicon.values_mut() {
                 values.retain(|v| !held_out(v));
             }
+            let mut everyday: Vec<String> = preferences.spellings.values().flatten().filter(|w| !non_nepali(w)).cloned().collect();
+            everyday.sort();
+            everyday.dedup();
             meta.lexicon.extend(preferences.spellings);
             // NepType works only with Nepali: drop Hindi spellings from every entry.
             for values in meta.lexicon.values_mut() {
@@ -183,6 +188,7 @@ impl Dictionaries {
             reviewed.dedup();
             Self {
                 reviewed,
+                everyday,
                 lexicon: meta.lexicon,
                 common: meta.common,
                 english: part(),
@@ -284,6 +290,33 @@ impl Dictionaries {
     /// Whether any trusted word starts with `prefix`.
     pub fn trusted_starts(&self, prefix: &str) -> bool {
         Self::trusted_from(prefix.as_bytes()).is_some_and(|(w, _)| w.starts_with(prefix.as_bytes()))
+    }
+    /// Whether any everyday word starts with `prefix`.
+    pub fn everyday_starts(&self, prefix: &str) -> bool {
+        self.everyday.get(self.everyday.partition_point(|w| w.as_str() < prefix)).is_some_and(|w| w.starts_with(prefix))
+    }
+    /// Whether `word` is in the reviewed everyday list.
+    pub fn everyday(&self, word: &str) -> bool {
+        self.everyday.binary_search_by(|w| w.as_str().cmp(word)).is_ok()
+    }
+    /// Every trusted or everyday word that starts with `prefix`, with its trusted count.
+    pub fn starting_with(&self, prefix: &str) -> Vec<(&str, u32)> {
+        let mut out = Vec::new();
+        if let Some((first, _)) = Self::trusted_from(prefix.as_bytes()) {
+            let body = Self::trusted_body();
+            let at = first.as_ptr() as usize - body.as_ptr() as usize;
+            for line in body[at..].split(|b| *b == b'\n').take_while(|l| l.starts_with(prefix.as_bytes())) {
+                let Some((word, count)) = std::str::from_utf8(line).ok().and_then(|l| l.split_once('\t')) else { break };
+                out.push((word, count.parse().unwrap_or(0)));
+            }
+        }
+        let at = self.everyday.partition_point(|w| w.as_str() < prefix);
+        for word in self.everyday[at..].iter().take_while(|w| w.starts_with(prefix)) {
+            if self.frequency(word) == 0 {
+                out.push((word, 0));
+            }
+        }
+        out
     }
     fn spelling(&self, id: usize) -> String {
         let count = u32at(self.pool, 0);
