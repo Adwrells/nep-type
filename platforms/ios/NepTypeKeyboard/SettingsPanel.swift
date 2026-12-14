@@ -47,7 +47,7 @@ final class SettingsPanel: UIView {
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)
         let fill = content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -24)
-        fill.priority = .defaultHigh
+        fill.priority = .required - 1
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: centerXAnchor),
             title.topAnchor.constraint(equalTo: topAnchor),
