@@ -127,19 +127,19 @@ class SettingsPanel(
     private fun rows() = LinearLayout(context).apply {
         orientation = VERTICAL
         background = rounded(colors.key, context.dpf(10f))
-        // The first tap felt after turning haptics on shows what the setting does.
-        addView(settingSwitch("Haptic feedback", KeyTaps.enabled) { KeyTaps.set(context, it) },
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The first tap felt after turning it on shows what the setting does.
+        addView(switch("Haptic feedback", KeyTaps.enabled) { KeyTaps.set(context, it) })
         addView(divider())
-        addView(settingSwitch("Number row", numberRowOn) { listener.onNumberRow(it) },
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(switch("Key preview", KeyPreview.enabled) { KeyPreview.set(context, it) })
+        addView(divider())
+        addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())
         addView(link("Open NepType") { listener.onOpenApp() })
     }
 
-    private fun settingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(context).apply {
+    private fun switch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(context).apply {
         text = title
         textSize = 16f
         setTextColor(colors.text)
@@ -153,6 +153,7 @@ class SettingsPanel(
         }
         thumbDrawable = rounded(Color.WHITE, context.dpf(13f), context.dp(3), Color.TRANSPARENT).apply { setSize(context.dp(26), context.dp(26)) }
         setOnCheckedChangeListener { view, on -> onChange(on); view.tapFeedback() }
+        layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun track(color: Int) = rounded(color, context.dpf(13f)).apply { setSize(context.dp(46), context.dp(26)) }

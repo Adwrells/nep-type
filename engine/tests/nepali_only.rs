@@ -72,3 +72,19 @@ fn english_words_get_their_nepali_spelling_in_all_nepali_mode() {
     // A Nepali word that is also a name in the English list keeps its Nepali reading.
     assert_eq!(first_nepali("jan", 2), "जन");
 }
+
+#[test]
+fn wala_is_a_nepali_word_on_its_own() {
+    // Reported by a user: सरोकारवाला could be typed but वाला alone could not.
+    for (roman, nepali) in [("wala", "वाला"), ("vala", "वाला"), ("waala", "वाला"), ("wali", "वाली"), ("vali", "वाली")] {
+        for mode in [0, 2] {
+            assert_eq!(first_nepali(roman, mode), nepali, "{roman} in mode {mode}");
+            assert_eq!(core::render(roman, mode, &Default::default()).text, nepali, "{roman} in mode {mode}");
+        }
+    }
+    assert!(core::candidates("wale").contains(&"वाले".to_string()));
+    assert_eq!(core::render("chiya wala aayo", 0, &Default::default()).text, "चिया वाला आयो");
+    assert_eq!(first_nepali("sarokarwala", 0), "सरोकारवाला");
+    // The Roman letters stay a choice.
+    assert!(core::candidates("wala").contains(&"wala".to_string()));
+}

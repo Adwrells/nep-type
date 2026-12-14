@@ -19,7 +19,8 @@ final class CandidatePanel: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// `values` in the order shown; `selected` is what Space would insert; `original` is the Roman spelling.
-    func show(_ values: [String], selected: String, original: String) {
+    /// `completions` gives each whole word offered for unfinished letters, and the part of it typed already.
+    func show(_ values: [String], selected: String, original: String, completions: [String: String] = [:]) {
         if values != self.values {
             self.values = values
             buttons.forEach { $0.removeFromSuperview() }
@@ -32,7 +33,10 @@ final class CandidatePanel: UIView {
                 button.setTitleColor(KeyboardColors.text, for: .normal)
                 button.layer.cornerRadius = 9
                 button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
-                button.accessibilityLabel = "Choose " + value
+                if let typed = completions[value] {
+                    button.setAttributedTitle(.completion(value, typed: typed, font: .systemFont(ofSize: 20)), for: .normal)
+                }
+                button.accessibilityLabel = (completions[value] == nil ? "Choose " : "Complete as ") + value
                 button.addTarget(self, action: #selector(choose(_:)), for: .touchUpInside)
                 scroll.addSubview(button)
                 return button

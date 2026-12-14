@@ -1,4 +1,4 @@
-# {"source": "newiki-20261201-pages-articles.xml.bz2", "sha1": "3df9c383451ca0d277b377c7efef7c2509d63d4b", "articles": 30531, "tokens": 6340395, "distinct": 390423, "kept": 109673, "minCount": 3, "otherLanguageLinesSkipped": 460, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)"}
+# {"source": "newiki-20261201-pages-articles.xml.bz2", "sha1": "3df9c383451ca0d277b377c7efef7c2509d63d4b", "articles": 30531, "tokens": 6340725, "distinct": 390426, "kept": 109676, "minCount": 3, "otherLanguageLinesSkipped": 460, "licence": "CC BY-SA 4.0 (Nepali Wikipedia contributors)"}
 अ	499
 अँ	17
 अँको	3
@@ -89271,6 +89271,7 @@
 वालपेपर	3
 वालपोलले	3
 वालमार्ट	4
+वाला	255
 वालाको	4
 वालालाई	3
 वालाले	7
@@ -89286,12 +89287,14 @@
 वालिलाई	8
 वालिले	3
 वालिस	6
+वाली	62
 वालीको	4
 वालीले	6
 वालीहरू	3
 वालुङ	6
 वालुवा	7
 वालुवामा	3
+वाले	13
 वालेट	3
 वालेस	8
 वालेसा	4

@@ -7,17 +7,35 @@ use std::{
 /// The dictionary pack. It is embedded unless the build has `external-pack`: Android maps
 /// it from the app's install-time asset pack ([`load_pack`]) and Apple builds map the one
 /// copy shipped in the app bundle ([`load_pack_file`]), so it is not repeated in every
-/// executable that links the engine.
-#[cfg(not(feature = "external-pack"))]
-pub static PACK: &[u8] = include_bytes!("../data/neptype.pack");
+/// executable that links the engine. Tests and examples (`checkout-pack`) read it from
+/// this checkout for the same reason.
+#[cfg(not(any(feature = "external-pack", feature = "checkout-pack")))]
+static PACK: &[u8] = include_bytes!("../data/neptype.pack");
 #[cfg(feature = "external-pack")]
 static LOADED: OnceLock<&'static [u8]> = OnceLock::new();
 /// The pack's bytes. With `external-pack` this panics until the pack has been loaded.
 pub fn pack() -> &'static [u8] {
-    #[cfg(not(feature = "external-pack"))]
+    #[cfg(not(any(feature = "external-pack", feature = "checkout-pack")))]
     return PACK;
+    #[cfg(all(feature = "checkout-pack", not(feature = "external-pack")))]
+    return checkout_pack();
     #[cfg(feature = "external-pack")]
     return LOADED.get().copied().expect("Dictionary pack not loaded");
+}
+/// The pack in the checkout this program was built from.
+#[cfg(all(feature = "checkout-pack", not(feature = "external-pack")))]
+fn checkout_pack() -> &'static [u8] {
+    static DATA: OnceLock<&'static [u8]> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let path = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/data/neptype.pack"));
+        #[cfg(unix)]
+        let data = crate::mapped::map_file(path, "dictionary pack", pack_matches_manifest);
+        #[cfg(not(unix))]
+        let data = std::fs::read(path)
+            .map_err(|e| format!("Cannot open the dictionary pack at {}: {e}", path.display()))
+            .and_then(|d| if pack_matches_manifest(&d) { Ok(&*d.leak()) } else { Err(format!("The dictionary pack at {} does not match the manifest", path.display())) });
+        data.unwrap_or_else(|e| panic!("{e}. Run python3 scripts/engine-data.py check"))
+    })
 }
 /// Whether `data` is exactly the pack named by the embedded manifest: its size, schema
 /// marker and fingerprint. The fingerprint is a hash of the pack's sources, written into

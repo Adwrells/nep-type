@@ -1179,7 +1179,7 @@ fn each_replaced(key: &str, from: &str, to: &str) -> Vec<String> {
 }
 /// Chat spellings of a word whose usual reading is rare: क्ष typed as chh, ch or kshy
 /// (chhetra, sikshya), x for छ (pardaxa), a final e for ै (dhere), and spoken short
-/// forms (thyo for थियो, bhako for भएको, rahko for रहेको). The word read from the fuller
+/// forms (thyo for थियो, bhako for भएको, rahko for रहेको, baini for बहिनी). The word read from the fuller
 /// spelling goes first when it is at least ten times as common; the rare reading stays
 /// among the suggestions.
 fn respelled(key: &str, current: &str) -> Option<String> {
@@ -1219,6 +1219,8 @@ fn respelled(key: &str, current: &str) -> Option<String> {
     if let Some(at) = ["ko", "ka", "ki", "ke"].iter().filter_map(|e| key.find(e)).filter(|&i| consonant_before(i) && &key[i - 1..i] != "y").min() {
         tries.push((vec![format!("{}e{}", &key[..at], &key[at..])], |current, word| word.contains("ेक") && !current.contains("ेक")));
     }
+    // An h between a and i is often left out, as it is said (baini, pailo).
+    tries.push((each_replaced(key, "ai", "ahi"), |_, word| word.contains("हि") || word.contains("ही")));
     // singh is सिंह: the h belongs to the ह after the nasal.
     tries.push((each_replaced(key, "ngh", "nh"), any));
     // A vowel a dropped between two consonants (nepli, nagarplikama), in a word long

@@ -394,6 +394,11 @@ const OPENINGS: usize = 16;
 const UNFINISHED_LETTER: u32 = 4;
 /// Extra cost of an h left out between a and i, as it is said: baini for बहिनी.
 const DROPPED_H: u32 = 4;
+/// Shortest English word whose Nepali spelling may begin a longer word; a shorter one is
+/// mostly the start of some Nepali word instead.
+const LOAN_LETTERS: usize = 4;
+/// Extra cost of reading the first letters as an English word.
+const LOAN: u32 = 2;
 /// `text` with ङ् or ञ् for each ं before a letter of their class, as Wikipedia mostly
 /// writes them: संचालन as सञ्चालन.
 fn formal_nasals(text: &str) -> String {
@@ -428,6 +433,18 @@ pub fn openings(word: &str) -> Vec<(u32, String)> {
         found.extend(more.into_iter().map(|(cost, w)| (cost + DROPPED_H, w)));
     }
     found.retain(|(cost, _)| *cost < UNUSUAL);
+    // An English word that Nepali text uses starts with its Nepali spelling, also with more
+    // letters after it: motor and motorsai are मोटर and मोटरसाइ, for मोटरसाइकल.
+    for end in LOAN_LETTERS..=word.len() {
+        let Some(loan) = crate::core::english_spelling(&word[..end]).filter(|w| d.frequency(w) >= MIN_STEM) else { continue };
+        let joined = |p: &str| starts(&format!("{loan}{p}"));
+        for (cost, w) in search(&word[end..], OPENINGS, joined, joined) {
+            let opening = format!("{loan}{w}");
+            if cost + LOAN < UNUSUAL && found.iter().all(|(_, seen)| *seen != opening) {
+                found.push((cost + LOAN, opening));
+            }
+        }
+    }
     for at in 0..found.len() {
         let formal = formal_nasals(&found[at].1);
         if found.iter().all(|(_, w)| *w != formal) && begins(&formal) {
