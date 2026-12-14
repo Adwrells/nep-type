@@ -37,6 +37,7 @@ import app.neptype.keyboard.R
 import app.neptype.keyboard.core.Composer
 import app.neptype.keyboard.core.LocalExperience
 import app.neptype.keyboard.core.TypingLanguage
+import app.neptype.keyboard.core.WordReport
 import app.neptype.keyboard.core.WordToken
 import app.neptype.keyboard.ime.ROMAN_INPUT_OPTION
 import app.neptype.keyboard.ui.Graphite
@@ -78,6 +79,9 @@ class MainActivity : Activity() {
     private lateinit var copy: ImageButton
     private lateinit var share: ImageButton
     private lateinit var status: TextView
+    private lateinit var wrongWord: Button
+    /** The word at the cursor, for "Wrong word?". Null when the cursor is not on a word. */
+    private var shownWord: WordReport? = null
     private lateinit var candidates: LinearLayout
     private lateinit var candidateScroll: HorizontalScrollView
     private var copyPrompt: View? = null
@@ -277,6 +281,24 @@ class MainActivity : Activity() {
         copy = iconButton(R.drawable.ic_copy, "Copy text") { copyText() }
         status = label("", 12f).apply { visibility = View.GONE }
         val result = panel(output, "नेपाली", horizontal(0, share, copy), status)
+        wrongWord = Button(this).apply {
+            text = "Wrong word?"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Graphite.ink)
+            stateListAnimator = null
+            minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(dp(12), 0, dp(15), 0)
+            compoundDrawablePadding = dp(6)
+            val flag = getDrawable(R.drawable.ic_flag)!!.mutate().apply { setBounds(0, 0, dp(18), dp(18)) }
+            setCompoundDrawablesRelative(flag, null, null, null)
+            compoundDrawableTintList = ColorStateList.valueOf(Graphite.ink)
+            background = pressable(null, dpf(8f))
+            contentDescription = "Wrong word? Opens a report form in your browser"
+            visibility = View.GONE
+            setOnClickListener { reportWord() }
+        }
+        result.addView(wrongWord, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f).apply { gravity = Gravity.END })
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -414,6 +436,7 @@ class MainActivity : Activity() {
         setEnabled(copy, false)
         setEnabled(share, false)
         candidates.removeAllViews()
+        shownWord = null
         status.text = null
         status.visibility = View.GONE
         val snapshot = composer.copy()
@@ -433,7 +456,10 @@ class MainActivity : Activity() {
                 val baseChoices = context?.let { snapshot.engine.contextualCandidates(it) }
                     ?: token?.let { snapshot.engine.candidates(it.text) } ?: emptyList()
                 val choices = snapshot.orderedCandidates(baseChoices, token?.text ?: "")
-                val selected = token?.let { t -> rendered.words.firstOrNull { it.source == t }?.let { result.substring(it.outputStart, it.outputEnd) } }
+                val word = token?.let { t -> rendered.words.firstOrNull { it.source == t } }
+                val selected = word?.let { result.substring(it.outputStart, it.outputEnd) }
+                val report = if (token == null || word == null || selected == null) null else WordReport(token.text, selected, choices,
+                    WordReport.sentenceAround(result, word.outputStart, word.outputEnd), state.language)
                 val elapsed = (System.nanoTime() - started) / 1_000_000.0
                 main.post {
                     if (generation != current) return@post
@@ -441,6 +467,8 @@ class MainActivity : Activity() {
                     output.text = result
                     setEnabled(copy, result.isNotEmpty())
                     setEnabled(share, result.isNotEmpty())
+                    shownWord = report
+                    wrongWord.visibility = if (result.isEmpty()) View.GONE else View.VISIBLE
                     if (token != null) showCandidates(token, choices.filter { it != token.text } + token.text, selected, baseChoices, sourceText, current)
                 }
             } catch (_: Throwable) {
@@ -538,6 +566,15 @@ class MainActivity : Activity() {
         draftSave?.let { main.removeCallbacks(it) }
         draftSave = null
         experience.saveDraft(composer.state)
+    }
+
+    /** The form opens in the browser with the word filled in. Nothing is sent until Send is pressed there. */
+    private fun reportWord() {
+        analytics.capture(Analytics.Event.FEEDBACK_OPENED)
+        review.recordProblem()
+        blockReviewThisVisit()
+        val report = shownWord ?: WordReport(language = composer.state.language)
+        if (!report.open(this)) showStatus("No browser to open the form")
     }
 
     // MARK: Copy and share
