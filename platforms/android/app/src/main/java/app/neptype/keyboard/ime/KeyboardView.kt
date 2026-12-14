@@ -40,24 +40,29 @@ class Key(var label: String, val kind: Kind, var description: String, val id: St
     val letter: Char? get() = if (kind == Kind.CHARACTER && label.length == 1 && label[0].lowercaseChar() in 'a'..'z') label[0].lowercaseChar() else null
 }
 
-/**
- * The haptic feedback choice. The app has its own switch because Android may keep playing
- * keyboard taps with touch feedback off. The app and the keyboard share one process.
- */
-object KeyTaps {
-    private const val ENABLED = "neptype.keyboard.keyTaps"
+/** An on/off choice, on until turned off. The app and the keyboard share one process. */
+open class SavedSwitch(private val file: String, private val key: String) {
     @Volatile var enabled = true
         private set
 
-    fun load(context: Context) { enabled = prefs(context).getBoolean(ENABLED, true) }
+    fun load(context: Context) { enabled = prefs(context).getBoolean(key, true) }
     fun set(context: Context, on: Boolean) {
         enabled = on
-        prefs(context).edit().putBoolean(ENABLED, on).apply()
+        prefs(context).edit().putBoolean(key, on).apply()
     }
     // Device storage, like the keyboard's other settings: readable before the first unlock.
     private fun prefs(context: Context) =
-        context.createDeviceProtectedStorageContext().getSharedPreferences("neptype.keytaps", Context.MODE_PRIVATE)
+        context.createDeviceProtectedStorageContext().getSharedPreferences(file, Context.MODE_PRIVATE)
 }
+
+/**
+ * The haptic feedback choice. The app has its own switch because Android may keep playing
+ * keyboard taps with touch feedback off.
+ */
+object KeyTaps : SavedSwitch("neptype.keytaps", "neptype.keyboard.keyTaps")
+
+/** Whether the enlarged letter shows above a pressed key. */
+object KeyPreview : SavedSwitch("neptype.keypreview", "neptype.keyboard.keyPreview")
 
 /** A light tap for a key press. */
 fun View.tapFeedback() { if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
@@ -255,7 +260,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (!barHidden) drawBar(canvas)
         if (!keysHidden) {
             for (key in keys) drawKey(canvas, key)
-            popupKey?.let { drawPopup(canvas, it) }
+            if (KeyPreview.enabled) popupKey?.let { drawPopup(canvas, it) }
         }
     }
 

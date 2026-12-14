@@ -131,6 +131,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         runCatching { storage.moveSharedPreferencesFrom(this, PREFS) }
         prefs = storage.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         KeyTaps.load(this)
+        KeyPreview.load(this)
         savedSpellings += readMap(SPELLINGS)
         pendingSpellings += readMap(PENDING_SPELLINGS)
         session.setLanguage(savedLanguage)
