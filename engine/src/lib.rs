@@ -69,6 +69,16 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             json!(retain_choices(text(request, "old"), s, &choices))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
+        "digitKeys" => {
+            let session: Session = request.get("state")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(Session { mode: m, ..Default::default() });
+            json!(session.digit_keys(
+                text(request, "before"),
+                request["enabled"].as_bool().unwrap_or(false),
+                request["literalField"].as_bool().unwrap_or(false),
+            ))
+        }
         "session" => {
             let mut session: Session = request
                 .get("state")

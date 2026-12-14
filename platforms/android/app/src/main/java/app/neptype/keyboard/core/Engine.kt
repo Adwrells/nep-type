@@ -211,6 +211,9 @@ class InputSession {
             candidates = from.candidates; markedText = from.markedText; tail = from.tail; continuesNepali = from.continuesNepali
         }
     }
+    fun digitKeys(before: String): String =
+        RustEngine.query(mapOf("op" to "digitKeys", "state" to payload, "before" to before, "enabled" to true)) as String
+
     fun append(text: String) = change(mapOf("op" to "append", "text" to text))["accepted"] as Boolean
     /**
      * Continues a word already in the text, with the caret between [before] and [after].

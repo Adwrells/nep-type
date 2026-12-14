@@ -2540,6 +2540,23 @@ pub struct Session {
     pub original: Option<(String, String)>,
 }
 impl Session {
+    /// Labels and output for the physical 0–9 keys. Keep ASCII inside Roman
+    /// tokens and literal code without treating numeric punctuation as a word.
+    pub fn digit_keys(&self, before: &str, enabled: bool, literal_field: bool) -> &'static str {
+        let roman_token = self.roman.bytes().any(|b| b.is_ascii_alphabetic())
+            || before.bytes().rev().take_while(u8::is_ascii_graphic).any(|b| b.is_ascii_alphabetic());
+        let in_code = self.inside_code() || before.bytes().filter(|&b| b == b'`').count() % 2 == 1;
+        if enabled && self.mode != 1 && !literal_field && !roman_token && !in_code {
+            "०१२३४५६७८९"
+        } else {
+            "0123456789"
+        }
+    }
+
+    fn inside_code(&self) -> bool {
+        self.code_before_token ^ (self.roman.bytes().filter(|&b| b == b'`').count() % 2 == 1)
+    }
+
     /// Continues a word already in the text, with the caret between `before` and `after`.
     pub fn resume(&mut self, before: &str, after: &str, typed: &str) -> bool {
         if self.mode == 1 || !self.roman.is_empty() {
@@ -2752,13 +2769,7 @@ impl Session {
             return None;
         }
         let result = self.marked();
-        let code = self.roman.chars().fold(self.code_before_token, |state, c| {
-            if c == '`' {
-                !state
-            } else {
-                state
-            }
-        });
+        let code = self.inside_code();
         if let Some((prefix, word, suffix)) = self.parts().filter(|_| keep_context) {
             if !prefix.is_empty() {
                 self.context.clear();

@@ -371,12 +371,19 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
         stopKey.label = if (nepaliStop) "।" else "."
         stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
-        val devanagari = prefs.getBoolean(DEVANAGARI_DIGITS, false) &&
-            !literal && session.language != TypingLanguage.ENGLISH
-        for (key in pages.getValue(Page.SYMBOLS).first() + numberRow) {
-            val digit = digitForKey(key.id, devanagari)
-            key.label = digit
-            key.description = digit
+        val digitRow = when {
+            page == Page.SYMBOLS -> pages.getValue(Page.SYMBOLS).first()
+            page == Page.LETTERS && showsNumberRow -> numberRow
+            else -> emptyList()
+        }
+        if (digitRow.isNotEmpty()) {
+            val digitKeys = activeDigitKeys()
+            for (key in digitRow) {
+                val index = digitIndex(key.id) ?: continue
+                val digit = digitKeys[index].toString()
+                key.label = digit
+                key.description = digit
+            }
         }
         updatePage(view)
         updateCase()
@@ -941,6 +948,13 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
 
+    private fun activeDigitKeys(): String =
+        if (literalField || session.language == TypingLanguage.ENGLISH || !prefs.getBoolean(DEVANAGARI_DIGITS, false))
+            "0123456789" else session.digitKeys(before(128))
+
+    private fun digitIndex(id: String): Int? =
+        id.singleOrNull()?.takeIf { it in '0'..'9' }?.let { it - '0' }
+
     private fun pressed(key: Key) {
         when (key.id) {
             "shift" -> toggleShift()
@@ -954,13 +968,14 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // The engine picks the mark, so this key behaves like "." on the symbols page.
             "stop" -> typeKey(".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
-            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label)
+            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label, digitIndex(key.id))
         }
     }
 
-    private fun typeKey(title: String) {
+    private fun typeKey(title: String, digitIndex: Int? = null) {
         confirmOwnership()
-        var value = title
+        // A cursor or focus change can invalidate the label shown at touch-down.
+        var value = if (digitIndex == null) title else activeDigitKeys()[digitIndex].toString()
         if (automaticSpace) {
             automaticSpace = false
             if (value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
