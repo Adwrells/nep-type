@@ -15,6 +15,8 @@ public struct InputSession: Sendable {
     public private(set) var tail = 0
     /// True while the word continues a Nepali word that was already in the text.
     public private(set) var continuesNepali = false
+    /// True inside `code` opened in an earlier word, where everything stays as typed.
+    public private(set) var inCode = false
     public init(engine: Transliterator = Transliterator()) { _ = engine }
     public var isComposing: Bool { !roman.isEmpty }
     public var romanBeforeCaret: String { String(roman.dropLast(tail)) }
@@ -27,6 +29,7 @@ public struct InputSession: Sendable {
         selection=state["selection"] as! Int
         tail=state["tail"] as! Int
         continuesNepali=state["original"] is [Any]
+        inCode=state["code_before_token"] as! Bool
         language=RustEngine.language(state["mode"] as! Int)
         candidates=r["candidates"] as! [String]
         markedText=r["markedText"] as! String

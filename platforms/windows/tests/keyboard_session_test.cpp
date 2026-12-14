@@ -81,6 +81,12 @@ int main(int argc, char** argv) {
         auto known = keyboard_touched(engine, u"मेले", u"", typed); assert(known && known->roman == u"maile" && known->tail == 0);
         assert(!keyboard_touched(engine, u"ma ", u" ho", typed));
         auto email = keyboard_touched(engine, u"me@gm", u"il.com", typed); assert(email && !email->editable);
+        // A full stop after a finished word.
+        auto stop = keyboard_full_stop(engine, u"म घर ", 0);
+        assert(stop && stop->mark() == u"।" && stop->marks[1] == u"." && stop->replaced_space && stop->typed() == u" .");
+        stop = keyboard_full_stop(engine, u"डा", 2); assert(stop && stop->mark() == u"." && stop->marks[1] == u"।" && stop->typed() == u".");
+        for (const auto& before : {u"ok", u"३", u"घर।", u""}) assert(!keyboard_full_stop(engine, before, 0));
+        assert(!keyboard_full_stop(engine, u"घर", 1));
         // m before aile: a new word first, then both read as one.
         auto next = keyboard_touched(engine, u"", u"aile gare", typed); assert(next && next->before.empty());
         editing.join(*next); type(real, u"m"); assert(editing.refresh(0));

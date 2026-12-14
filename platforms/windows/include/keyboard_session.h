@@ -12,6 +12,16 @@ struct TouchedWord {
     bool editable = false;
     bool roman_text() const { return before + after == roman; }
 };
+// A full stop written after a finished word. । and . are both offered until the
+// next key; the keys to choose are the ones that choose a word.
+struct StopChoice {
+    std::vector<std::u16string> marks; // the one written first, then the other
+    std::size_t written = 0;
+    bool replaced_space = false;
+    const std::u16string& mark() const { return marks[written]; }
+    // What was typed: the full stop, and the space the mark took the place of.
+    std::u16string typed() const { return replaced_space ? u" ." : u"."; }
+};
 // The live TSF service and portable tests use the same transaction policy.
 // Ranking belongs to the shared engine. No host text or clipboard is read here.
 class KeyboardSession {

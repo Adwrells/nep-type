@@ -97,5 +97,12 @@ int main() {
     { OwnedRange host(&misplaced); assert(!host.begin(1,u"mail",u"") && !host.active()); assert(misplaced.d.text==u"mail"); }
     Context range_selected; range_selected.d.text=u"mail"; range_selected.d.selected=true;
     { OwnedRange host(&range_selected); std::u16string before,after; assert(!host.around(1,before,after) && !host.begin(1,u"",u"mail")); }
+    // A mark written after a word: in place of its space, after it, and swapped.
+    Context stop; stop.d.text=u"घर  म"; stop.d.caret=3;
+    { OwnedRange host(&stop);
+      assert(host.replace(1,u" ",u"।") && stop.d.text==u"घर। म" && stop.d.caret==3 && !host.active() && host.usable());
+      assert(host.replace(1,u"।",u".") && stop.d.text==u"घर. म" && stop.d.caret==3);
+      assert(!host.replace(1,u"।",u".") && !host.mutation_attempted() && host.usable() && stop.d.text==u"घर. म");
+      assert(host.replace(1,u"",u"।") && stop.d.text==u"घर.। म" && stop.d.caret==4); }
     std::cout << "PASS: owned range, caret, changed text, rejected composition and no retry\n";
 }

@@ -26,6 +26,42 @@ class PolicyTests(unittest.TestCase):
         self.p.word_ready(token, left, right, word)
     def word(self, before, after, roman, tail, editable=True):
         return dict(before=before, after=after, roman=roman, tail=tail, editable=editable)
+    def stop(self, text, choices=('।', '.'), space=False):
+        """The host shares its text, and the engine says what a full stop there becomes."""
+        self.host.committed = text
+        def replace(count, value): self.host.committed = self.host.committed[:len(self.host.committed) - count] + value; return self.host.allows
+        self.host.replace_before = replace
+        self.report(dict(choices=list(choices), replacesSpace=space))
+    def report(self, stop=None):
+        self.p.look(self.host.committed, '')
+        before, after, token = self.worker.looked
+        self.p.word_ready(token, before, after, None, stop)
+    def test_full_stop_after_a_finished_word_and_tab_swaps_it(self):
+        self.stop('घर ', space=True)
+        self.assertTrue(self.p.process(ord('.'), 0))
+        self.assertEqual((self.host.committed, self.host.candidates, self.p.raw), ('घर।', (['।', '.'], 0), ''))
+        self.report(); self.assertFalse(self.p.process(0xffe1, 0))  # Shift keeps them open
+        self.assertTrue(self.p.process(TAB, 0)); self.assertEqual((self.host.committed, self.host.candidates[1]), ('घर.', 1))
+        self.report(); self.assertTrue(self.p.process(ISO_LEFT_TAB, SHIFT_MASK)); self.assertEqual(self.host.committed, 'घर।')
+        self.report(); self.assertFalse(self.p.process(ord(' '), 0)); self.assertEqual(self.host.candidates, ([], 0))
+        self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_short_form_ellipsis_and_escape(self):
+        self.stop('डा', ('.', '।')); self.p.process(ord('.'), 0); self.assertEqual(self.host.committed, 'डा.')
+        self.setUp(); self.stop('घर ', space=True); self.p.process(ord('.'), 0); self.report()
+        self.type('..'); self.assertEqual((self.host.committed, self.host.display), ('घर .', '..'))
+        self.setUp(); self.stop('घर'); self.p.process(ord('.'), 0); self.report()
+        self.assertTrue(self.p.process(0xff1b, 0)); self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_full_stop_choice_needs_the_mark_at_the_caret(self):
+        self.stop('घर'); self.p.process(ord('.'), 0)
+        self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')  # not reported yet
+        self.setUp(); self.stop('घर'); self.p.process(ord('.'), 0); self.report()
+        self.p.look('', ''); self.assertEqual(self.host.candidates, ([], 0))  # a click moved the caret
+        self.assertFalse(self.p.process(TAB, 0)); self.assertEqual(self.host.committed, 'घर।')
+    def test_full_stop_stays_one_in_code_and_where_the_host_refuses(self):
+        self.type('`a'); self.p.process(ord(' '), 0); self.stop('`a घर'); self.type('.'); self.assertEqual(self.host.display, '.')
+        self.setUp(); self.stop('घर'); self.host.replace_before = lambda count, value: False
+        self.type('.'); self.assertEqual((self.host.display, self.host.committed), ('.', 'घर'))
+        self.setUp(); self.stop('घर'); self.p.process(0xff51, 0); self.type('.'); self.assertEqual(self.host.display, '.')
     def test_letter_in_a_finished_word_corrects_the_whole_word(self):
         self.touch('ma mail', '', self.word('mail', '', 'mail', 0))
         self.type('e')

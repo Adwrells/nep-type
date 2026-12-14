@@ -26,6 +26,9 @@ public:
 #ifndef NEPTYPE_TSF_TEST
     void set_sink(ITfCompositionSink* sink) { sink_ = sink; }
 #endif
+    // Writes value over old, the text right before the caret (nothing when old is
+    // empty). Where mutation_attempted() is false the text is as it was.
+    bool replace(TfEditCookie cookie, const std::u16string& old, const std::u16string& value);
     void terminated(ITfComposition* composition);
 private:
     bool start(TfEditCookie cookie, ITfRange* range);

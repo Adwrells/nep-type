@@ -13,7 +13,8 @@ public:
     ~CandidateWindow() { hide(); }
     void hide() { if (window_) DestroyWindow(window_); window_ = nullptr; notice_ = false; }
     void show(ITfContext* context, TfEditCookie cookie,
-              const std::vector<std::u16string>& choices, std::size_t selected, int mode) {
+              const std::vector<std::u16string>& choices, std::size_t selected, int mode,
+              const wchar_t* keys = L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman") {
         if (choices.empty()) { hide(); return; }
         // A new word starts collapsed; PgDn expands it for that word.
         if (choices != shown_) { shown_ = choices; expanded_ = false; }
@@ -48,7 +49,7 @@ public:
         }
         const int below = 30 + static_cast<int>(rows_.count) * 24;
         if (!more.empty()) label(more, below, 22);
-        label(L"Space: accept  ·  ↑/↓: choose  ·  Esc: keep Roman", below + more_height + 2, 22);
+        label(keys, below + more_height + 2, 22);
         ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
     // A one-line note by the caret naming the new mode after Ctrl+Shift+Space. It hides

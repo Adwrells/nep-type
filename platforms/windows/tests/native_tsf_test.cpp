@@ -330,6 +330,15 @@ static int run(int argc,wchar_t** argv) {
     // Right before a word a new word starts; the two read as one is the next choice.
     store.replace(L"aile gare",0); CHECK(key('M')); CHECK(store.text==L"maile gare" && store.start==1);
     CHECK(key(VK_DOWN)); CHECK(key(VK_SPACE)); CHECK(store.text==L"मैले gare" && store.start==4);
+    // A full stop after a finished word is ।, with . as the other choice.
+    store.replace(L"घर ",3); CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर।" && store.start==3);
+    CHECK(key('2',true)); CHECK(store.text==L"घर." && store.start==3);
+    CHECK(key(VK_DOWN)); CHECK(store.text==L"घर।"); CHECK(key(VK_ESCAPE)); CHECK(!key(VK_DOWN)); CHECK(store.text==L"घर।");
+    store.replace(L"घर",2); CHECK(key(VK_OEM_PERIOD)); CHECK(!key(VK_SPACE)); CHECK(store.text==L"घर।"); // the app types the space
+    store.replace(L"डा",2); CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"डा.");
+    store.replace(L"घर ",3); for(int i=0;i<3;++i) CHECK(key(VK_OEM_PERIOD)); CHECK(store.text==L"घर ..."); CHECK(key(VK_ESCAPE));
+    // A click away closes the choice.
+    store.replace(L"घर",2); CHECK(key(VK_OEM_PERIOD)); store.select(0,0); CHECK(!key(VK_DOWN)); CHECK(store.text==L"घर।");
     store.replace(L"an mm",1);
     CHECK(key('M')); const auto unchanged=store.text;
     CHECK(!key(VK_LEFT)); CHECK(store.text==unchanged);

@@ -141,6 +141,16 @@ pub unsafe extern "C" fn neptype_engine_continued_candidates(
     result(String::new(), roman.into(), -1, 0, values)
 }
 #[no_mangle]
+pub unsafe extern "C" fn neptype_engine_full_stop(before: *const c_char, mode: i32) -> *mut c_void {
+    let (Some(before), true) = (input(before, 4096), (0..=2).contains(&mode)) else {
+        return std::ptr::null_mut();
+    };
+    let Some(stop) = full_stop(before, mode as u8) else {
+        return std::ptr::null_mut();
+    };
+    result(stop.mark.into(), String::new(), -1, stop.replaces_space as i32, stop.choices().map(String::from).to_vec())
+}
+#[no_mangle]
 pub unsafe extern "C" fn neptype_engine_document(
     raw: *mut c_void,
     source: *const c_char,

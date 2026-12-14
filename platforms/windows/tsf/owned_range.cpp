@@ -112,6 +112,11 @@ bool OwnedRange::begin(TfEditCookie cookie, const std::u16string& before, const 
     finish(cookie);
     return false;
 }
+bool OwnedRange::replace(TfEditCookie cookie, const std::u16string& old, const std::u16string& value) {
+    mutation_attempted_ = false;
+    if (old.empty() ? !apply(cookie, {Kind::Mark, 0, value}) : !begin(cookie, old, u"")) return false;
+    return apply(cookie, {Kind::Commit, 0, value});
+}
 bool OwnedRange::start(TfEditCookie cookie, ITfRange* range) {
     ComPtr<ITfContextComposition> manager;
     if (FAILED(context_->QueryInterface(IID_ITfContextComposition, reinterpret_cast<void**>(manager.out()))) || !manager.value) return false;

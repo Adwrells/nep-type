@@ -60,6 +60,15 @@ inline std::optional<TouchedWord> keyboard_touched(Engine& engine, const std::u1
     if (word.tail > word.roman.size()) return std::nullopt;
     return word;
 }
+// What a full stop typed after before is written as; nothing where it stays one.
+inline std::optional<StopChoice> keyboard_full_stop(Engine& engine, const std::u16string& before, int mode) {
+    const auto found = engine.full_stop(keyboard_utf8(before), mode);
+    if (found.candidates.size() != 2) return std::nullopt;
+    StopChoice stop;
+    for (const auto& mark : found.candidates) stop.marks.push_back(keyboard_utf16(mark));
+    stop.replaced_space = found.length == 1;
+    return stop;
+}
 inline std::vector<std::u16string> keyboard_continued(Engine& engine, const TouchedWord& word, const std::u16string& roman, int mode) {
     std::vector<std::u16string> values;
     for (const auto& value : engine.continued_candidates(keyboard_utf8(word.before + word.after), keyboard_utf8(word.roman), keyboard_utf8(roman), mode)) {

@@ -29,6 +29,10 @@ void *neptype_engine_touched_word(const char *before, const char *after, const c
 /* Candidates, best first, for roman typed into word, whose spelling was spelled. */
 void *neptype_engine_continued_candidates(const char *word, const char *spelled,
                                           const char *roman, int32_t mode);
+/* What a full stop typed right after before is written as. output: the mark; candidates:
+ * both marks, that one first; token_length: 1 when the mark replaces the space at the end
+ * of before, else 0. NULL where it stays an ordinary full stop. */
+void *neptype_engine_full_stop(const char *before, int32_t mode);
 /* caret and token ranges use UTF-16, matching UIKit/Win32/Java string offsets.
  * choice may be NULL. UI adapters must reject stale source/generation actions.
  */

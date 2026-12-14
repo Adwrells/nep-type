@@ -49,6 +49,7 @@ class FoundationTests(unittest.TestCase):
             def __init__(self, *args, **kwargs): self.events = []; self.client_capabilities = 32
             def delete_surrounding_text(self, offset, count): self.events.append(("delete", offset, count))
             def update_preedit_text(self, *args): self.events.append(("plain", *args))
+            def commit_text(self, text): self.events.append(("commit", text))
         def adapter(**extra):
             ibus = types.SimpleNamespace(Engine=FakeEngine, Text=types.SimpleNamespace(new_from_string=lambda x: x),
                                          Capabilite=types.SimpleNamespace(SURROUNDING_TEXT=32), **extra)
@@ -66,7 +67,11 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(new.take_word(1, 2))
         new.preedit("maile", True, 3); new.preedit("", False); new.preedit("ma", True)
         self.assertEqual(new.events, [("delete", -1, 3), ("kept", "maile", 3, True, 1), ("kept", "", 0, False, 1), ("plain", "ma", 2, True)])
+        new.events.clear()
+        self.assertTrue(new.replace_before(1, "।")); self.assertTrue(new.replace_before(0, "."))
+        self.assertEqual(new.events, [("delete", -1, 1), ("commit", "।"), ("commit", ".")])
         new.client_capabilities = 0
+        self.assertFalse(new.replace_before(1, "."))
         self.assertFalse(new.take_word(1, 2))
 
     def test_mock_ibus_preedit_and_focus_commit(self):
