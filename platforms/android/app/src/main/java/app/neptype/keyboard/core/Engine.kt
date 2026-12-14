@@ -85,6 +85,9 @@ class Transliterator {
     fun activeToken(source: String, caret: Int): WordToken? =
         tokens(source).firstOrNull { !it.isLiteral && caret >= it.start && caret <= it.end }
     fun candidates(input: String): List<String> = RustEngine.strings(call("candidates", input))
+    /** Up to two whole Nepali words that start with the letters in [input], best first. */
+    fun completions(input: String, language: TypingLanguage): List<String> =
+        RustEngine.strings(call("completions", input, mapOf("mode" to language.mode)))
     fun contextChoices(source: String, language: TypingLanguage): List<ContextChoice> =
         RustEngine.list(call("context", source, mapOf("mode" to language.mode))).map {
             val map = RustEngine.obj(it)
@@ -209,6 +212,8 @@ class InputSession {
         change(mapOf("op" to "resume", "before" to before, "after" to after, "typed" to typed))["accepted"] as Boolean
     fun backspace() = change(mapOf("op" to "backspace"))["accepted"] as Boolean
     fun select(value: String) = change(mapOf("op" to "select", "text" to value))["accepted"] as Boolean
+    /** Accepts a tapped completion and keeps the sentence. False, with nothing changed, when it was not on offer. */
+    fun complete(value: String) = change(mapOf("op" to "complete", "text" to value))["accepted"] as Boolean
     fun commit(keepContext: Boolean = false, keepLiteralState: Boolean = false) =
         change(mapOf("op" to "commit", "keepContext" to keepContext, "keepLiteralState" to keepLiteralState))["result"] as? String
     fun cancel() = change(mapOf("op" to "cancel"))["result"] as? String
