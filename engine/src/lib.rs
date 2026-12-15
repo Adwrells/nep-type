@@ -69,6 +69,17 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             json!(retain_choices(text(request, "old"), s, &choices))
         }
         "touchedWord" => json!(resume::touched(text(request, "before"), text(request, "after"))),
+        "digitKeys" => {
+            let session: Session = request.get("state")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(Session { mode: m, ..Default::default() });
+            json!(session.digit_keys(
+                text(request, "before"),
+                request["enabled"].as_bool().unwrap_or(false),
+                request["literalField"].as_bool().unwrap_or(false),
+                request["clippedBefore"].as_bool().unwrap_or(false),
+            ))
+        }
         "session" => {
             let mut session: Session = request
                 .get("state")
@@ -88,7 +99,10 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 let mut accepted = None;
                 let mut result = None;
                 match text(&action, "op") {
-                    "append" => accepted = Some(session.append(text(&action, "text"))),
+                    "append" => accepted = Some(session.append_key(
+                        text(&action, "text"),
+                        action["localizeDigit"].as_bool().unwrap_or(false),
+                    )),
                     "backspace" => accepted = Some(session.backspace()),
                     "resume" => {
                         accepted = Some(session.resume(
@@ -120,7 +134,7 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
             }
             // An empty batch still needs suggestions for the incoming state.
             let (candidates, marked) = last.unwrap_or_else(|| session.suggestions());
-            json!({"state":session,"candidates":candidates,"markedText":marked,"trace":trace})
+            json!({"state":session,"candidates":candidates,"markedText":marked,"composingText":session.composing_text(),"trace":trace})
         }
         _ => return Err("Unknown engine operation".into()),
     })

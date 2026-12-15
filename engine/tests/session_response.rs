@@ -48,6 +48,17 @@ fn empty_batch_keeps_out_of_range_selection_clamped() {
 }
 
 #[test]
+fn localized_digit_preserves_composing_text_and_suggestions() {
+    let response = dispatch(&json!({
+        "op": "session",
+        "actions": [{"op": "append", "text": "5", "localizeDigit": true}]
+    })).unwrap();
+    assert_eq!(response["composingText"], "५");
+    assert_eq!(response["candidates"], response["trace"][0]["candidates"]);
+    assert_eq!(response["markedText"], response["trace"][0]["markedText"]);
+}
+
+#[test]
 #[ignore = "manual timing comparison"]
 fn time_single_action_requests() {
     let requests = ["n", "ne", "nep", "nepa", "nepal"].map(|word|

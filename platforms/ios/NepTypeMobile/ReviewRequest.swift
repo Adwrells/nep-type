@@ -74,7 +74,7 @@ final class ReviewRequest {
     }
 }
 
-/// Two settings rows that leave the app: rate it, or report a problem.
+/// Two settings rows: rate the app in the App Store, or report a problem.
 final class FeedbackPanel: UIStackView {
     init(rate: @escaping () -> Void, report: @escaping () -> Void) {
         super.init(frame: .zero)
@@ -88,15 +88,15 @@ final class FeedbackPanel: UIStackView {
         let line = UIView()
         line.backgroundColor = Graphite.line
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        addArrangedSubview(Self.row("Rate NepType", "A rating helps other Nepali speakers find it.", symbol: "star",
+        addArrangedSubview(Self.row("Rate NepType", "A rating helps other Nepali speakers find it.", symbol: "star", leaves: true,
                                     hint: "Opens the App Store.", id: "rate-neptype", action: rate))
         addArrangedSubview(line)
-        addArrangedSubview(Self.row("Report a typing problem", "Tell us about a wrong word.", symbol: "flag",
-                                    hint: "Opens the website.", id: "report-problem", action: report))
+        addArrangedSubview(Self.row("Report a typing problem", "Tell us about a wrong word.", symbol: "flag", leaves: false,
+                                    hint: "Opens a form.", id: "report-problem", action: report))
     }
     required init(coder: NSCoder) { fatalError("Use init(rate:report:)") }
 
-    private static func row(_ title: String, _ detail: String, symbol: String, hint: String, id: String, action: @escaping () -> Void) -> UIButton {
+    private static func row(_ title: String, _ detail: String, symbol: String, leaves: Bool, hint: String, id: String, action: @escaping () -> Void) -> UIButton {
         func font(_ style: UIFont.TextStyle, _ size: CGFloat, _ weight: UIFont.Weight, _ color: UIColor) -> UIConfigurationTextAttributesTransformer {
             UIConfigurationTextAttributesTransformer { attributes in
                 var changed = attributes
@@ -120,12 +120,12 @@ final class FeedbackPanel: UIStackView {
         button.accessibilityIdentifier = id
         button.accessibilityLabel = title
         button.accessibilityHint = hint
-        let leaves = UIImageView(image: UIImage(systemName: "arrow.up.right", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)))
-        leaves.tintColor = Graphite.muted
+        let arrow = UIImageView(image: UIImage(systemName: leaves ? "arrow.up.right" : "chevron.right", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)))
+        arrow.tintColor = Graphite.muted
         // Centred in its own column: symbols differ in width, and the titles must line up.
         let icon = UIImageView(image: UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)))
         icon.tintColor = Graphite.accent
-        for image in [icon, leaves] {
+        for image in [icon, arrow] {
             image.translatesAutoresizingMaskIntoConstraints = false
             button.addSubview(image)
         }
@@ -133,8 +133,8 @@ final class FeedbackPanel: UIStackView {
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
             icon.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 26),
             icon.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            leaves.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -14),
-            leaves.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+            arrow.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -14),
+            arrow.centerYAnchor.constraint(equalTo: button.centerYAnchor)
         ])
         return button
     }

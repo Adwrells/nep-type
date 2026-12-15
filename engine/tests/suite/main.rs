@@ -7,6 +7,7 @@ mod common_words;
 mod completions;
 mod context_words;
 mod dictionary;
+mod digit_keys;
 mod full_stop;
 mod future_verbs;
 mod gayera;
