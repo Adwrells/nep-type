@@ -40,11 +40,13 @@ class SettingsPanel(
     barHeight: Int,
     private var language: TypingLanguage,
     private val numberRowOn: Boolean,
+    private val devanagariDigitsOn: Boolean,
     private val listener: Listener
 ) : LinearLayout(context) {
     interface Listener {
         fun onLanguage(language: TypingLanguage)
         fun onNumberRow(on: Boolean)
+        fun onDevanagariDigits(on: Boolean)
         fun onSwitchKeyboard()
         fun onOpenApp()
         fun onClose()
@@ -133,6 +135,8 @@ class SettingsPanel(
         addView(switch("Key preview", KeyPreview.enabled) { KeyPreview.set(context, it) })
         addView(divider())
         addView(switch("Number row", numberRowOn) { listener.onNumberRow(it) })
+        addView(divider())
+        addView(switch("Nepali digits (१२३)", devanagariDigitsOn) { listener.onDevanagariDigits(it) })
         addView(divider())
         addView(link("Switch keyboard") { listener.onSwitchKeyboard() })
         addView(divider())

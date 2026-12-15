@@ -325,7 +325,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             if (compositionGeneration != inputGeneration || literalField) forgetComposition()
             else if (!showsWord && !withinOwnEditGrace) releaseComposition()
         } else if (!withinOwnEditGrace) {
-            if (session.context.isNotEmpty()) session.reset()
+            if (session.context.isNotEmpty() || oldSelStart != newSelStart || oldSelEnd != newSelEnd) session.reset()
             automaticSpace = false
             if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) forgetTapped()
         }
@@ -375,6 +375,20 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         val nepaliStop = !literal && session.language != TypingLanguage.ENGLISH
         stopKey.label = if (nepaliStop) "।" else "."
         stopKey.description = if (nepaliStop) "Purnabiram" else "Full stop"
+        val digitRow = when {
+            page == Page.SYMBOLS -> pages.getValue(Page.SYMBOLS).first()
+            page == Page.LETTERS && showsNumberRow -> numberRow
+            else -> emptyList()
+        }
+        if (digitRow.isNotEmpty()) {
+            val digitKeys = activeDigitKeys()
+            for (key in digitRow) {
+                val index = digitIndex(key.id) ?: continue
+                val digit = digitKeys[index].toString()
+                key.label = digit
+                key.description = digit
+            }
+        }
         updatePage(view)
         updateCase()
         view.spaceIndicator = when {
@@ -436,9 +450,10 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (settingsPanel != null || literalField || session.isComposing) return
         hideAllSuggestions()
         view.cancelTouches()
-        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, object : SettingsPanel.Listener {
+        val panel = SettingsPanel(this, palette, view.barHeight.toInt(), session.language, savedNumberRow, prefs.getBoolean(DEVANAGARI_DIGITS, false), object : SettingsPanel.Listener {
             override fun onLanguage(language: TypingLanguage) { setLanguage(language) }
             override fun onNumberRow(on: Boolean) { prefs.edit().putBoolean(NUMBER_ROW, on).apply() }
+            override fun onDevanagariDigits(on: Boolean) { prefs.edit().putBoolean(DEVANAGARI_DIGITS, on).apply() }
             override fun onSwitchKeyboard() { hideSettings(); onGlobeHold() }
             override fun onOpenApp() = openApp()
             override fun onClose() = hideSettings()
@@ -531,7 +546,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!session.isComposing) { orderedCandidates = emptyList(); joinedAfter = null; joinedValue = null; return }
         val values = session.candidates.take(30).toMutableList()
         // A Nepali word taken up again keeps its own spelling first.
-        val saved = if (session.continuesNepali) null else savedSpellings[session.roman.lowercase()]
+        val saved = if (session.continuesNepali || session.composingText != session.roman) null else savedSpellings[session.roman.lowercase()]
         if (saved != null && saved in session.candidates) {
             values.remove(saved)
             values.add(0, saved)
@@ -543,7 +558,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
 
     /** Only for a new word at the end of the text, never while a word already there is changed. */
     private val mayComplete get() = session.isComposing && !literalField && session.language != TypingLanguage.ENGLISH &&
-        session.tail == 0 && !session.continuesNepali && !textFollowsWord && joinedAfter == null && alternatives.isNotEmpty()
+        session.tail == 0 && !session.continuesNepali && !textFollowsWord && joinedAfter == null && session.composingText == session.roman && alternatives.isNotEmpty()
 
     /** Looked up off the main thread, so the typed letter and its spellings never wait for it. */
     private fun requestCompletions() {
@@ -613,7 +628,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (literalField || !session.isComposing || value !in listOf(session.roman) + alternatives) { updateKeyboard(); return }
         val after = joinedAfter
         if (after != null && value == joinedValue) { joinWords(after, value); return }
-        if (value != session.roman && !session.continuesNepali) remember(session.roman, value)
+        if (value != session.roman && value != session.composingText && !session.continuesNepali) remember(session.roman, value)
         val space = if (textFollowsWord) "" else " "
         commit(value, space, keepContext = true)
         automaticSpace = space.isNotEmpty()
@@ -888,7 +903,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     // MARK: - Composition
 
     private fun refreshMarked() {
-        val text = session.roman
+        val text = session.composingText
         edit { connection ->
             connection.setComposingText(text, 1)
             if (text.isEmpty()) connection.finishComposingText()
@@ -903,7 +918,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
     /** Replaces the composing word and ends the composition, boundary included. */
     private fun commit(value: String, boundary: String, keepContext: Boolean) {
         if (!session.isComposing) return
-        if (value != session.roman && typedRoman.size < 400) typedRoman[value.trim(::isPunctuation)] = session.roman.trim(::isPunctuation)
+        if (value != session.roman && value != session.composingText && typedRoman.size < 400) typedRoman[value.trim(::isPunctuation)] = session.roman.trim(::isPunctuation)
         if (session.select(value)) session.commit(keepContext, keepContext) else session.cancel()
         endComposition()
         edit { it.commitText(value + boundary, 1) }
@@ -942,12 +957,23 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!session.isComposing) return
         if (compositionGeneration != inputGeneration) { forgetComposition(); return }
         // Reads are answered after our earlier edits, so this sees the editor as it is.
-        if (!before(session.roman.length + 1).endsWith(session.romanBeforeCaret) || hasSelection()) releaseComposition()
+        val composingPrefix = session.composingText.dropLast(session.tail)
+        if (!before(composingPrefix.length + 1).endsWith(composingPrefix) || hasSelection()) releaseComposition()
     }
 
     // MARK: - Keys
 
     override fun onKey(key: Key) = afterCursorSteps { pressed(key) }
+
+    private fun activeDigitKeys(): String {
+        if (literalField || session.language == TypingLanguage.ENGLISH || !prefs.getBoolean(DEVANAGARI_DIGITS, false))
+            return "0123456789"
+        val preceding = before(129)
+        return session.digitKeys(preceding, clippedBefore = preceding.length >= 129)
+    }
+
+    private fun digitIndex(id: String): Int? =
+        id.singleOrNull()?.takeIf { it in '0'..'9' }?.let { it - '0' }
 
     private fun pressed(key: Key) {
         when (key.id) {
@@ -962,14 +988,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // The engine picks the mark, so this key behaves like "." on the symbols page.
             "stop" -> typeKey(".")
             "globe" -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
-            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label)
+            else -> if (key.kind == Key.Kind.CHARACTER) typeKey(key.label, digitIndex(key.id))
         }
     }
 
-    private fun typeKey(title: String) {
+    private fun typeKey(title: String, digitIndex: Int? = null) {
         keyboardDays.note()
         confirmOwnership()
-        var value = title
+        // Keep the ASCII key in the owned composition, even while it shows Nepali digits.
+        // If the next key is a letter, the engine can leave the entire token literal.
+        var value = if (digitIndex == null) title else ('0' + digitIndex).toString()
+        val localizeDigit = digitIndex != null && activeDigitKeys()[digitIndex].toString() != value
         if (automaticSpace) {
             automaticSpace = false
             if (value in listOf(".", ",", "?", "!", ";", ":", ")", "।") && before(1) == " ") edit { it.deleteSurroundingText(1, 0) }
@@ -987,7 +1016,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
             // Punctuation inside a corrected word finishes it.
             session.tail > 0 && !value.all { it.isLetter() } -> commitAccepted(value, keepContext = false)
             correctTouchedWord(value) -> Unit
-            session.append(value) -> {
+            session.append(value, localizeDigit) -> {
                 if (compositionGeneration < 0) compositionGeneration = inputGeneration
                 refreshCandidates()
                 refreshMarked()
@@ -1040,6 +1069,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         } else {
             commitAccepted("\n", keepContext = false)
         }
+        session.reset() // An unmatched single backtick cannot carry onto the next line.
         updateKeyboard()
     }
 
@@ -1216,6 +1246,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val PENDING_SPELLINGS = "neptype.keyboard.spellings.pending"
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
+        private const val DEVANAGARI_DIGITS = "neptype.keyboard.devanagariDigits"
         private const val NUMBER_ROW = "neptype.keyboard.numberRow"
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
